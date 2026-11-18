@@ -221,6 +221,8 @@ export interface PlayerStatusData {
   allianceReq: boolean;
   target: boolean;
   embargo: boolean;
+  /** This player is one of the local player's vassals. */
+  vassal: boolean;
   nukeActive: boolean;
   nukeTargetsMe: boolean;
   inDoomsdayClock: boolean;

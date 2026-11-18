@@ -81,6 +81,7 @@ export interface PlayerSlot {
   allianceReq: boolean;
   target: boolean;
   embargo: boolean;
+  vassal: boolean;
   nukeActive: boolean;
   nukeTargetsMe: boolean;
   inDoomsdayClock: boolean;

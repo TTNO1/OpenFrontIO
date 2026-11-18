@@ -106,21 +106,21 @@ export class MirvExecution implements Execution {
   }
 
   tick(ticks: number): void {
-    if (this.nuke === null && this.player.empire() !== null) {
-      const owner = this.mg.owner(this.dst);
-      if (owner.isPlayer() && !this.player.canAttackPlayer(owner)) {
+    if (this.nuke === null) {
+      this.targetPlayer = this.mg.owner(this.dst);
+      if (
+        this.targetPlayer.isPlayer() &&
+        !this.player.canAttackPlayer(this.targetPlayer)
+      ) {
         this.active = false;
         return;
       }
-    }
-    if (this.nuke === null) {
       const spawn = this.player.canBuild(UnitType.MIRV, this.dst);
       if (spawn === false) {
         console.warn(`cannot build MIRV`);
         this.active = false;
         return;
       }
-      this.targetPlayer = this.mg.owner(this.dst);
       this.spawnTile = spawn;
       this.nuke = this.player.buildUnit(UnitType.MIRV, spawn, {
         targetTile: this.dst,
@@ -137,7 +137,10 @@ export class MirvExecution implements Execution {
           this.player.breakAlliance(alliance);
         }
         if (this.targetPlayer !== this.player) {
-          this.targetPlayer.applyRelation(this.player, RelationEvent.ReceiveMirv);
+          this.targetPlayer.applyRelation(
+            this.player,
+            RelationEvent.ReceiveMirv,
+          );
           this.player.applyRelation(this.targetPlayer, RelationEvent.SendMirv);
         }
       }

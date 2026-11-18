@@ -1406,7 +1406,7 @@ export class PlayerImpl implements Player {
 
   refreshCommittedRelation(vassal: Player): void {
     let score = 0;
-    if (this.vassalageWith(vassal)?.empire() === this) {
+    if (vassal.empire() === this) {
       const committed = this.committedToVassal.get(vassal) ?? 0;
       score = committedTroopRelation(
         committed,

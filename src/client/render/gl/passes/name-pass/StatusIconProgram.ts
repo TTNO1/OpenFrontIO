@@ -1,10 +1,10 @@
 /**
  * StatusIconProgram — instanced status icons above player names.
  *
- * Renders up to 10 icons per player: 9 status-row icons above the name
+ * Renders up to 11 icons per player: 10 status-row icons above the name
  * (crown, traitor, disconnected, alliance, alliance request, target, embargo,
- * nuke, doomsday-clock skull) plus the verified badge to the right of the
- * name. Each instance reads individual float flags to decide whether to draw.
+ * vassal, nuke, doomsday-clock skull) plus the verified badge to the right of
+ * the name. Each instance reads individual float flags to decide whether to draw.
  *
  * Owns: shader program, uniform locations, status atlas texture.
  * The shared playerDataTex is passed in but not owned/deleted.
@@ -20,8 +20,9 @@ import type { FlagAtlasArray } from "./FlagAtlasArray";
 import type { ParsedAtlas } from "./Types";
 
 const statusAtlasUrl = assetUrl("atlases/status-atlas.png");
+const vassalIconUrl = assetUrl("images/BecomeVassalIconWhite.svg");
 
-const MAX_STATUS_ICONS = 10;
+const MAX_STATUS_ICONS = 11;
 
 export class StatusIconProgram {
   private gl: WebGL2RenderingContext;
@@ -30,6 +31,7 @@ export class StatusIconProgram {
   private maxPlayers: number;
 
   private statusAtlasTex: WebGLTexture | null = null;
+  private vassalIconTex: WebGLTexture | null = null;
   private atlasReady = false;
 
   // Dynamic uniform locations
@@ -69,6 +71,7 @@ export class StatusIconProgram {
     gl.uniform1i(gl.getUniformLocation(this.program, "uPlayerData"), 0);
     gl.uniform1i(gl.getUniformLocation(this.program, "uStatusAtlas"), 1);
     gl.uniform1i(gl.getUniformLocation(this.program, "uCrownAtlas"), 2);
+    gl.uniform1i(gl.getUniformLocation(this.program, "uVassalIcon"), 3);
 
     // Static uniforms from atlas metadata
     const sm = statusAtlasMeta as any;
@@ -133,7 +136,31 @@ export class StatusIconProgram {
       "uStatusOutlinePx",
     )!;
 
+    this.vassalIconTex = this.createEmptyTexture();
     this.loadAtlas();
+    this.loadVassalIcon();
+  }
+
+  private createEmptyTexture(): WebGLTexture {
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      1,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array([0, 0, 0, 0]),
+    );
+    return tex;
   }
 
   private loadAtlas(): void {
@@ -157,6 +184,36 @@ export class StatusIconProgram {
       this.atlasReady = true;
     };
     img.src = statusAtlasUrl;
+  }
+
+  /** Square texture of BecomeVassalIconWhite, letterboxed so the wide svg isn't stretched. */
+  private loadVassalIcon(): void {
+    const gl = this.gl;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const size = 256;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (ctx === null || this.vassalIconTex === null) return;
+      const scale = Math.min(size / img.width, size / img.height);
+      const w = img.width * scale;
+      const h = img.height * scale;
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      gl.bindTexture(gl.TEXTURE_2D, this.vassalIconTex);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        canvas,
+      );
+    };
+    img.src = vassalIconUrl;
   }
 
   draw(
@@ -188,6 +245,8 @@ export class StatusIconProgram {
     gl.bindTexture(gl.TEXTURE_2D, this.statusAtlasTex!);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.crownAtlas.texture);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.vassalIconTex);
 
     gl.bindVertexArray(vao);
     gl.drawArraysInstanced(
@@ -202,5 +261,6 @@ export class StatusIconProgram {
     const gl = this.gl;
     gl.deleteProgram(this.program);
     if (this.statusAtlasTex) gl.deleteTexture(this.statusAtlasTex);
+    if (this.vassalIconTex) gl.deleteTexture(this.vassalIconTex);
   }
 }

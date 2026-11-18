@@ -598,9 +598,7 @@ export class GameImpl implements Game {
     }
 
     if (empire.empire() !== null) {
-      throw new Error(
-        `cannot accept vassalage request, ${empire.name()} is a vassal of ${empire.empire()?.name()}`,
-      );
+      return;
     }
 
     // Break old vassalage if there was one

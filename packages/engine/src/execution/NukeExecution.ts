@@ -67,12 +67,6 @@ export class NukeExecution implements Execution {
     });
   }
 
-  private targetsNation(): boolean {
-    if (this.player.empire() === null) return false;
-    const owner = this.mg.owner(this.dst);
-    return owner.isPlayer() && !this.player.canAttackPlayer(owner);
-  }
-
   public target(): Player | TerraNullius {
     return this.mg.owner(this.dst);
   }
@@ -207,11 +201,13 @@ export class NukeExecution implements Execution {
   }
 
   tick(ticks: number): void {
-    if (this.nuke === null && this.targetsNation()) {
-      this.active = false;
-      return;
-    }
     if (this.nuke === null) {
+      const target = this.mg.owner(this.dst);
+      if (target.isPlayer() && !this.player.canAttackPlayer(target)) {
+        this.active = false;
+        return;
+      }
+
       const spawn = this.player.canBuild(this.nukeType, this.dst);
       if (spawn === false) {
         console.warn(`cannot build Nuke`);
@@ -247,7 +243,6 @@ export class NukeExecution implements Execution {
         this.maybeBreakAlliances();
       }
       if (this.mg.hasOwner(this.dst)) {
-        const target = this.mg.owner(this.dst);
         if (!target.isPlayer()) {
           // Ignore terra nullius
         } else if (this.nukeType === UnitType.AtomBomb) {

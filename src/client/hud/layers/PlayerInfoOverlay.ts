@@ -25,8 +25,8 @@ import {
 import { Platform } from "../../Platform";
 import { themeProvider } from "../../theme/ThemeProvider";
 import { TransformHandler } from "../../TransformHandler";
-import { UserSettings } from "../../UserSettings";
 import { SendVassalageRequestIntentEvent } from "../../Transport";
+import { UserSettings } from "../../UserSettings";
 import {
   formatKeyForDisplay,
   getTranslatedPlayerTeamLabel,
@@ -64,7 +64,6 @@ const portIcon = assetUrl("images/PortIcon.svg");
 const samLauncherIcon = assetUrl("images/SamLauncherIconWhite.svg");
 const soldierIcon = assetUrl("images/SoldierIcon.svg");
 const makeVassalIcon = assetUrl("images/MakeVassalIconWhite.svg");
-const commitTroopIcon = assetUrl("images/CommitTroopsIconWhite.svg");
 const becomeVassalIcon = assetUrl("images/BecomeVassalIconWhite.svg");
 
 function euclideanDistWorld(
@@ -695,6 +694,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           </div>
           <div class="w-28 md:w-36" translate="no">
             ${this.renderTroopBar(totalTroops, attackingTroops, maxTroops)}
+            ${this.renderPlateInfo(player)}
           </div>
         </div>
         <!-- Right: Player identity + Units below -->
@@ -860,6 +860,28 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       class="grid grid-rows-2 grid-flow-col auto-cols-max justify-end gap-1 self-center shrink-0 w-14"
     >
       ${buttons}
+    </div>`;
+  }
+
+  /** Empire name and garrison, matching the map nameplate under the troop count. */
+  private renderPlateInfo(player: PlayerView) {
+    const lines: string[] = [];
+    const empire = player.empire()?.displayName() ?? "";
+    if (empire !== "") lines.push(empire);
+    const garrison = player.absorption();
+    if (garrison > 0) lines.push(renderTroops(garrison));
+    if (lines.length === 0) return html``;
+    return html`<div
+      class="flex w-full flex-col items-center mt-0.5"
+      translate="no"
+    >
+      ${lines.map(
+        (text) =>
+          html`<span
+            class="block max-w-full truncate text-center text-sm font-bold leading-none text-[#1bb1e3] drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]"
+            >${text}</span
+          >`,
+      )}
     </div>`;
   }
 

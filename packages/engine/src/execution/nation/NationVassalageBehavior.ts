@@ -1,6 +1,7 @@
 import { PlayerType } from "@openfront/engine-api/game/GameTypes";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { Game, Player, VassalageRequest } from "../../game/Game";
+import { PlayerImpl } from "../../game/PlayerImpl";
 import {
   EMOJI_AGGRESSIVE_ATTACK,
   EMOJI_DEFENSE_THANKS,
@@ -32,6 +33,7 @@ export class NationVassalageBehavior {
   maintain(): void {
     this.answerRequests();
     this.maybeSeekVassalage();
+    this.maybeBetray();
     this.maybeCommitGarrison();
     this.maybePayTribute();
     this.maybeSendEmoji();
@@ -83,7 +85,7 @@ export class NationVassalageBehavior {
         const requiredRelativeThreatScore =
           relationDifference >= 0
             ? Math.max(5 - relationDifference * 0.0125, 2)
-            : Math.min(5 - relationDifference * 0.025, 20);
+            : Math.min(5 - relationDifference * 0.025, 13);
         return oldEmpire.threatScore(requestor) >= requiredRelativeThreatScore;
       }
     } else {
@@ -113,14 +115,19 @@ export class NationVassalageBehavior {
 
     if (recentAttackScore >= 6 || threateningNeighbors > 0.92) {
       //We are outnumbered, we will request to become a vassal
-      const outgoingVassalageRecipients = this.player
-        .outgoingVassalageRequests()
-        .map((vr) => vr.recipient());
       const empireCandidates = this.neighbors()
         .filter(
           (p) =>
             p.type() !== PlayerType.Bot &&
-            !outgoingVassalageRecipients.includes(p),
+            this.player.canSendSelfVassalageRequest(p) &&
+            this.player.threatScore(p) >= 5 &&
+            p.troops() >= this.game.config().maxTroops(this.player) * 3 &&
+            !(this.player as PlayerImpl).pastOutgoingVassalageRequests.some(
+              (vr) =>
+                vr.recipient() === p &&
+                vr.vassal() === this.player &&
+                this.game.ticks() - vr.createdAt() < 45 * 10,
+            ),
         )
         .sort((a, b) => {
           let result =
@@ -130,13 +137,7 @@ export class NationVassalageBehavior {
           result = this.player.relationValue(b) - this.player.relationValue(a);
           return result;
         })
-        .slice(0, 4)
-        .filter(
-          (p) =>
-            this.player.canSendSelfVassalageRequest(p) &&
-            this.player.threatScore(p) >= 5 &&
-            p.troops() >= this.game.config().maxTroops(this.player) * 3,
-        );
+        .slice(0, 4);
       if (empireCandidates.length === 0) return;
       let empire = empireCandidates[0];
       for (let i = 1; i < empireCandidates.length; i++) {
@@ -150,20 +151,38 @@ export class NationVassalageBehavior {
       this.player.createSelfVassalageRequest(empire);
     }
 
-    //TODO add empires requesting vassals
-    /*for (const other of this.neighbors()) {
-      if (this.player.hasVassalageWith(other)) continue;
-      if (
-        this.player.relationValue(other) >= this.DECISION_GOOD_RELATION &&
-        this.isMuchStronger(other, this.player) &&
-        this.random.chance(8) &&
-        this.player.canSendVassalageRequest(other)
-      ) {
-        this.emojiBehavior.sendEmoji(other, EMOJI_REQUEST_EMPIRE);
-        this.player.createVassalageRequest(other);
-        continue;
-      }
-    }*/
+    // Empires requesting vassals is handled in NationAttackBehavior.ts
+  }
+
+  private maybeBetray(): void {
+    const empire = this.player.empire();
+    if (!empire) return;
+
+    const recentAttackScore = this.player.recentAttackersTotalThreatScore(
+      this.RECENT_ATTACKS_WINDOW,
+    );
+    const threateningNeighbors = this.player.threateningNeighbors(3);
+    // Avoid betrayal debuff if lots of threats
+    const threatFactor = recentAttackScore / 9 + threateningNeighbors / 60;
+
+    const garrisonFillFactor =
+      this.player.absorption() / this.game.config().maxTroops(this.player);
+    const betrayProbability = Math.min(
+      Math.max(
+        (empire.threatScore(this.player) - 1) * 2 +
+          (0.5 - garrisonFillFactor) -
+          threatFactor,
+        0,
+      ),
+      1,
+    );
+
+    if (!this.random.probability(betrayProbability)) return;
+
+    const vassalage = this.player.vassalageWith(empire);
+    if (!vassalage) return;
+    this.player.breakVassalage(vassalage);
+    this.emojiBehavior.sendEmoji(empire, EMOJI_AGGRESSIVE_ATTACK);
   }
 
   private maybeCommitGarrison(): void {
@@ -196,7 +215,7 @@ export class NationVassalageBehavior {
       const relation = this.player.relationValue(vassal);
       const liked = relation >= this.GARRISON_GOOD_RELATION;
 
-      const minimumReserve = myTroopCapacity * (liked ? 0.2 : 0.4);
+      const minimumReserve = myTroopCapacity * (liked ? 0.2 : 0.35);
 
       const neutralGarrison = Math.max(1, this.game.config().maxTroops(vassal));
       const bareMinimumGarrison = neutralGarrison * 0.2;
@@ -218,7 +237,7 @@ export class NationVassalageBehavior {
       const relation = this.player.relationValue(vassal);
       const liked = relation >= this.GARRISON_GOOD_RELATION;
 
-      const comfortableReserve = myTroopCapacity * (liked ? 0.4 : 0.65);
+      const comfortableReserve = myTroopCapacity * (liked ? 0.35 : 0.5);
 
       const neutralGarrison = Math.max(1, this.game.config().maxTroops(vassal));
       const committedTroops = troopsToCommit.get(vassal) ?? 0;
@@ -240,7 +259,7 @@ export class NationVassalageBehavior {
     }
 
     for (const vassal of vassalsToCheck) {
-      const abundantReserve = myTroopCapacity * 0.75;
+      const abundantReserve = myTroopCapacity * 0.65;
 
       const abundantGarrison = Math.max(
         myTroopCapacity * 0.1,
@@ -268,7 +287,7 @@ export class NationVassalageBehavior {
     }
 
     for (const vassal of vassalsToCheck) {
-      const abundantReserve = myTroopCapacity * 0.75;
+      const abundantReserve = myTroopCapacity * 0.65;
 
       const maxGarrison = myTroopCapacity * 0.5;
       const committedTroops = troopsToCommit.get(vassal) ?? 0;

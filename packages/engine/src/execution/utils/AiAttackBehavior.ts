@@ -95,13 +95,7 @@ export abstract class AiAttackBehavior {
   }
 
   sendAttack(target: Player | TerraNullius, force = false): boolean {
-    if (
-      this.player.empire() !== null &&
-      target.isPlayer() &&
-      !this.player.canAttackPlayer(target)
-    ) {
-      return false;
-    }
+    if (target.isPlayer() && !this.player.canAttackPlayer(target)) return false;
 
     if (!force && !this.shouldAttack(target)) return false;
     // A vassalage offer this turn is instead of an attack.

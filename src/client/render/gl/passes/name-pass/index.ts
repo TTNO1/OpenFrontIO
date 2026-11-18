@@ -409,6 +409,7 @@ export class NamePass {
             allianceReq: false,
             target: false,
             embargo: false,
+            vassal: false,
             nukeActive: false,
             nukeTargetsMe: false,
             inDoomsdayClock: false,
@@ -587,6 +588,7 @@ export class NamePass {
       const allianceReq = sd?.allianceReq ?? false;
       const target = sd?.target ?? false;
       const embargo = sd?.embargo ?? false;
+      const vassal = sd?.vassal ?? false;
       const nukeActive = sd?.nukeActive ?? false;
       const nukeTargetsMe = sd?.nukeTargetsMe ?? false;
       const traitorRemainingTicks = sd?.traitorRemainingTicks ?? 0;
@@ -605,6 +607,7 @@ export class NamePass {
         allianceReq !== slot.allianceReq ||
         target !== slot.target ||
         embargo !== slot.embargo ||
+        vassal !== slot.vassal ||
         nukeActive !== slot.nukeActive ||
         nukeTargetsMe !== slot.nukeTargetsMe ||
         traitorRemainingTicks !== slot.traitorRemainingTicks ||
@@ -622,6 +625,7 @@ export class NamePass {
         slot.allianceReq = allianceReq;
         slot.target = target;
         slot.embargo = embargo;
+        slot.vassal = vassal;
         slot.nukeActive = nukeActive;
         slot.nukeTargetsMe = nukeTargetsMe;
         slot.traitorRemainingTicks = traitorRemainingTicks;
@@ -744,7 +748,7 @@ export class NamePass {
     d[off + 30] = slot.allianceFraction;
     d[off + 31] = slot.allianceRemainingTicks;
 
-    // Column 8: crownLayerIdx (crown cosmetic), verified badge, statusIconCount, free
+    // Column 8: crownLayerIdx, verified badge, statusIconCount, vassal
     d[off + 32] = slot.crownLayerIdx;
     d[off + 33] = slot.static.verified === true ? 1.0 : 0.0;
     // Count of active status-row icons so shaders don't recompute it independently.
@@ -756,10 +760,11 @@ export class NamePass {
       slot.allianceReq,
       slot.target,
       slot.embargo,
+      slot.vassal,
       slot.nukeActive,
       slot.inDoomsdayClock || slot.doomsdayClockDraining,
     ].filter(Boolean).length;
-    d[off + 35] = 0;
+    d[off + 35] = slot.vassal ? 1.0 : 0.0;
     // Column 9: empire name length, garrison length
     d[off + 36] = slot.empireLen;
     d[off + 37] = slot.garrisonLen;
@@ -830,6 +835,7 @@ export class NamePass {
         slot.allianceReq ||
         slot.target ||
         slot.embargo ||
+        slot.vassal ||
         slot.nukeActive ||
         slot.inDoomsdayClock ||
         slot.doomsdayClockDraining ||

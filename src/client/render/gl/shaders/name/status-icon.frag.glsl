@@ -4,6 +4,7 @@ precision highp sampler2DArray;
 
 uniform sampler2D uStatusAtlas;
 uniform sampler2DArray uCrownAtlas; // crown-cosmetic images (skins slot 0)
+uniform sampler2D uVassalIcon;      // vassal mark, drawn for the vassal slot
 uniform vec2 uStatusTexel;     // 1/atlasW, 1/atlasH
 uniform float uStatusOutlinePx; // outline radius in atlas texels (0 = off)
 
@@ -16,6 +17,7 @@ flat in vec2 vFadedUV0;
 flat in vec2 vFadedUV1;
 flat in float vFlashAlpha;
 flat in float vOutline;          // 1.0 = draw a dark outline behind this icon
+flat in float vVassalIcon;       // 1.0 = sample uVassalIcon instead of the atlas
 flat in float vDecay;            // 1.0 = tint this icon red (decaying skull)
 in float vHoverAlpha;
 
@@ -36,7 +38,9 @@ void main() {
   // plain [0,1] over the icon.
   vec4 texel = (vCrownLayer >= 0)
     ? texture(uCrownAtlas, vec3(vLocalUV, float(vCrownLayer)))
-    : texture(uStatusAtlas, vUV);
+    : (vVassalIcon > 0.5)
+      ? texture(uVassalIcon, vLocalUV)
+      : texture(uStatusAtlas, vUV);
 
   // Alliance drain: composite faded icon behind colored icon, clipped by fraction.
   // Matches the game's CSS clip-path: inset(topCut% -2px 0 -2px) behavior.

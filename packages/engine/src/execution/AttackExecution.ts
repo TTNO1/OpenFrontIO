@@ -254,8 +254,8 @@ export class AttackExecution implements Execution {
         ) {
           this.mg.addExecution(
             new EmojiExecution(
-              this._owner,
-              victim.id(),
+              victim,
+              this._owner.id(),
               this.random.randElement(EMOJI_DEFENSE_THANKS),
             ),
           );

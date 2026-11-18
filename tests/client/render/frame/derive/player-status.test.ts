@@ -198,6 +198,40 @@ describe("computePlayerStatus — live mode (localPlayerSmallID set)", () => {
     expect(status.get(2)?.target).toBe(true);
   });
 
+  it("vassal: a nation that is one of my vassals gets the vassal icon", () => {
+    const link = {
+      id: 1,
+      other: "p2",
+      isOtherVassal: true,
+      createdAt: 0,
+    };
+    const status = computePlayerStatus(
+      playersMap(ps({ smallID: 1, vassalages: [link] }), ps({ smallID: 2 })),
+      unitsMap(),
+      {
+        localPlayerSmallID: 1,
+        playerIDToSmallID: (id) => (id === "p2" ? 2 : undefined),
+      },
+    );
+    expect(status.get(2)?.vassal).toBe(true);
+
+    const empire = computePlayerStatus(
+      playersMap(
+        ps({
+          smallID: 1,
+          vassalages: [{ ...link, isOtherVassal: false }],
+        }),
+        ps({ smallID: 2 }),
+      ),
+      unitsMap(),
+      {
+        localPlayerSmallID: 1,
+        playerIDToSmallID: (id) => (id === "p2" ? 2 : undefined),
+      },
+    );
+    expect(empire.has(2)).toBe(false);
+  });
+
   it("embargo is bilateral: true if I embargo them OR they embargo me", () => {
     // I embargo them.
     let status = computePlayerStatus(

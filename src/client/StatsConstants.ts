@@ -16,6 +16,7 @@ export const COLUMN_IDS = [
   // Military.
   "troops",
   "maxtroops",
+  "garrison",
   // Buildings & units.
   "cities",
   "ports",
@@ -33,6 +34,7 @@ export type ColumnId = (typeof COLUMN_IDS)[number];
 export const DEFAULT_STATS_COLUMNS = {
   player: ["tiles", "gold", "maxtroops"],
   team: ["tiles", "gold", "maxtroops"],
+  vassal: ["gold", "maxtroops", "garrison"],
 } as const satisfies Record<StatsTableKind, readonly ColumnId[]>;
 
-export type StatsTableKind = "player" | "team";
+export type StatsTableKind = "player" | "team" | "vassal";

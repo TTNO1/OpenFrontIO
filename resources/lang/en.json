@@ -2072,6 +2072,11 @@
     "traitor": "Traitor",
     "troops": "Troops"
   },
+  "vassal_panel": {
+    "commit": "Send garrison",
+    "title": "Vassalages",
+    "vassal": "Vassal"
+  },
   "player_profile": {
     "current_run": "Current run",
     "current_run_prestige": "Current run · Prestige {prestige}",

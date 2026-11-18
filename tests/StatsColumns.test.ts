@@ -66,18 +66,26 @@ describe("Stats column registry", () => {
   });
 
   it("splits the tables on clan and the identity column", () => {
+    const shared = COLUMN_IDS.slice(5).filter((id) => id !== "garrison");
+    // garrison is the vassal list only, so it is not part of the shared slice.
     expect(columnsFor("player").map((column) => column.id)).toEqual([
       "rank",
       "clan",
       "player",
       "playerType",
-      ...COLUMN_IDS.slice(5),
+      ...shared,
     ]);
     // The team table has no clan and no player type (a team has no type).
     expect(columnsFor("team").map((column) => column.id)).toEqual([
       "rank",
       "team",
-      ...COLUMN_IDS.slice(5),
+      ...shared,
+    ]);
+    expect(columnsFor("vassal").map((column) => column.id)).toEqual([
+      "player",
+      "gold",
+      "maxtroops",
+      "garrison",
     ]);
   });
 

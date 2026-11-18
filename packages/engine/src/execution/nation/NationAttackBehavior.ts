@@ -22,6 +22,7 @@ import {
 } from "@openfront/engine-lib/Util";
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { Attack, Game, Player, Unit } from "../../game/Game";
+import { PlayerImpl } from "../../game/PlayerImpl";
 import { RELATION_READ, RelationEvent } from "../../game/RelationMemory";
 import {
   canBuildTransportShip,
@@ -43,6 +44,7 @@ import {
   EMOJI_ASSIST_RELATION_TOO_LOW,
   EMOJI_ASSIST_TARGET_ALLY,
   EMOJI_ASSIST_TARGET_ME,
+  EMOJI_REQUEST_EMPIRE,
   NationEmojiBehavior,
 } from "./NationEmojiBehavior";
 import { findJuiciestTarget, findRunawayLeader } from "./NationUtils";
@@ -67,6 +69,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private followedLandings: Attack[] = [];
   // Only set during a maybeAttack call: our land neighbors
   private landNeighbors: Set<Player> | null = null;
+
+  private readonly RELATION_NO_ATTACK = 650;
 
   constructor(
     random: PseudoRandom,
@@ -439,12 +443,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
           const target = find(pool);
           if (target === null) break;
           if (difficulty === Difficulty.Easy || this.canReach(target)) {
-            const relation = this.player.relationValue(target);
-            const attackProbability = Math.min(
-              Math.max(1 - 0.00167 * relation, 0.025),
-              1,
-            );
-            if (this.random.probability(attackProbability)) return target;
+            return target;
           }
           pool = pool.filter((enemy) => enemy !== target);
         }
@@ -462,7 +461,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const traitor = (): boolean => {
       const traitor = pick((enemies) => this.findTraitor(enemies));
       if (traitor) {
-        return this.sendAttack(traitor);
+        return this.maybeSendAttack(traitor, 1000);
       }
       return false;
     };
@@ -496,14 +495,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const victim = (): boolean => {
       const victim = pick((enemies) => this.findVictim(enemies));
       if (victim) {
-        return this.sendAttack(victim);
+        return this.maybeSendAttack(victim, 875);
       }
       return false;
     };
 
     const juicy = (): boolean => {
       const target = pick((enemies) => this.findJuicyTarget(enemies));
-      return target !== null ? this.sendAttack(target) : false;
+      return target !== null ? this.maybeSendAttack(target) : false;
     };
 
     const hated = (): boolean => {
@@ -521,7 +520,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const veryWeak = (): boolean => {
       const veryWeak = pick((enemies) => this.findVeryWeakEnemy(enemies));
       if (veryWeak) {
-        return this.sendAttack(veryWeak);
+        return this.maybeSendAttack(veryWeak);
       }
       return false;
     };
@@ -535,14 +534,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
             (enemy) => !this.isFFA() || enemy.troops() < this.player.troops(),
           ) ?? null,
       );
-      return weakest !== null ? this.sendAttack(weakest) : false;
+      return weakest !== null ? this.maybeSendAttack(weakest) : false;
     };
 
     const island = (): boolean => {
       if (pick((enemies) => enemies[0] ?? null) === null) {
         const enemy = this.findNearestIslandEnemy();
         if (enemy) {
-          return this.sendAttack(enemy);
+          return this.maybeSendAttack(enemy);
         }
       }
       return false;
@@ -555,7 +554,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       return (
         leader !== null &&
         this.shouldAttack(leader) &&
-        this.sendLandAttack(leader, undefined, leader)
+        this.maybeSendAttack(leader)
       );
     };
 
@@ -860,7 +859,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
           this.emojiBehavior.sendEmoji(ally, EMOJI_ASSIST_TARGET_ALLY);
           continue;
         }
-        if (!this.sendAttack(target)) continue;
+        if (!this.maybeSendAttack(target)) continue;
         this.player.applyRelation(ally, RelationEvent.AssistAlly);
         this.emojiBehavior.sendEmoji(ally, EMOJI_ASSIST_ACCEPT);
         return true;
@@ -1701,5 +1700,43 @@ export class NationAttackBehavior extends AiAttackBehavior {
     );
 
     return true;
+  }
+
+  private maybeSendAttack(
+    target: Player | TerraNullius,
+    noAttackRelation: number = this.RELATION_NO_ATTACK,
+    elseSendVassalage: boolean = true,
+  ): boolean {
+    if (!target.isPlayer() || target.type() === PlayerType.Bot)
+      return this.sendAttack(target);
+    const relation = this.player.relationValue(target);
+    const attackProbability = Math.min(
+      Math.max(
+        1 - (relation * relation) / (noAttackRelation * noAttackRelation),
+        0.025,
+      ),
+      1,
+    );
+    const alreadyTriedVassalage = (
+      this.player as PlayerImpl
+    ).pastOutgoingVassalageRequests.some(
+      (vr) =>
+        vr.recipient() === target &&
+        vr.vassal() === target &&
+        this.game.ticks() - vr.createdAt() < 45 * 10,
+    );
+    const targetSignificantlyWeaker = target.threatScore(this.player) >= 9;
+    if (
+      this.random.probability(attackProbability) ||
+      (alreadyTriedVassalage && targetSignificantlyWeaker)
+    ) {
+      return this.sendAttack(target);
+    } else if (elseSendVassalage && targetSignificantlyWeaker) {
+      this.player.createVassalageRequest(target);
+      this.emojiBehavior.sendEmoji(target, EMOJI_REQUEST_EMPIRE);
+      return true;
+    } else {
+      return false;
+    }
   }
 }

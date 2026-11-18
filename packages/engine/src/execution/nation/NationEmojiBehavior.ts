@@ -379,7 +379,7 @@ export function respondToEmoji(
       new EmojiExecution(
         recipient,
         sender.id(),
-        sender.relationValue(recipient) >= RELATION_READ.emoji
+        recipient.relationValue(sender) >= RELATION_READ.emoji
           ? random.randElement(EMOJI_LOVE)
           : random.randElement(EMOJI_CONFUSED),
       ),
@@ -387,13 +387,10 @@ export function respondToEmoji(
   }
 
   if (["💰", "😈"].includes(emojiString) && sender.isEmpireOf(recipient)) {
-    if (
-      recipient.absorption() >=
-      this.game.config().maxTroops(recipient) * 2.5
-    ) {
+    if (recipient.absorption() >= game.config().maxTroops(recipient) * 2.5) {
       const share = 10;
       const gold =
-        (this.player.gold() * BigInt(1000)) / BigInt(Math.round(share * 1000));
+        (recipient.gold() * BigInt(1000)) / BigInt(Math.round(share * 1000));
       recipient.donateGold(sender, gold);
       game.addExecution(
         new EmojiExecution(

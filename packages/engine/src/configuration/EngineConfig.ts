@@ -431,6 +431,14 @@ export class EngineConfig extends Config {
 
   private goldMultiplierFor(player: PlayerLike): number {
     const base = this.goldMultiplier();
+    //===CHEATS===
+    const difficulty = this.gameConfig().difficulty;
+    const multiplier =
+      difficulty === Difficulty.Hard || difficulty === Difficulty.Impossible
+        ? 2
+        : 1.6;
+    if (player.type() === PlayerType.Human) return base * multiplier;
+    //=== ==== ===
     const hc = this._gameConfig.hostCheats;
     if (hc?.goldMultiplier && player.isLobbyCreator()) {
       return hc.goldMultiplier;
@@ -601,8 +609,14 @@ export class EngineConfig extends Config {
     );
 
     const severity = defender.isTraitor ? (defender.traitorSeverity ?? 1) : 1;
-    const traitorLossMod = this.scaledDebuff(this.traitorDefenseDebuff(), severity);
-    const traitorCostMod = this.scaledDebuff(this.traitorSpeedDebuff(), severity);
+    const traitorLossMod = this.scaledDebuff(
+      this.traitorDefenseDebuff(),
+      severity,
+    );
+    const traitorCostMod = this.scaledDebuff(
+      this.traitorSpeedDebuff(),
+      severity,
+    );
 
     // Defender loses its average troops-per-tile.
     const defenderTroopLoss = defender.troops / defender.numTiles;

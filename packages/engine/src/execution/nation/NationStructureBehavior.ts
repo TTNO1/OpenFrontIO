@@ -604,6 +604,10 @@ export class NationStructureBehavior {
     const hasCoastalTiles = this.placement.hasCoastalTiles();
 
     const missileSilosEnabled = !config.isUnitDisabled(UnitType.MissileSilo);
+    const nukesEnabled =
+      !config.isUnitDisabled(UnitType.AtomBomb) ||
+      !config.isUnitDisabled(UnitType.HydrogenBomb) ||
+      !config.isUnitDisabled(UnitType.MIRV);
 
     // High-starting-gold Hard/Impossible nations build a SAM first so their
     // next structures get SAM coverage and aren't clustered under the same nuke target.
@@ -650,12 +654,26 @@ export class NationStructureBehavior {
     }
 
     // Vassals spend the turn on income buildings more often than a free nation.
-    const liege = this.player.empire?.() ?? null;
-    if (liege !== null && this.random.chance(2)) {
-      for (const economy of [UnitType.City, UnitType.Port, UnitType.Factory]) {
-        if (config.isUnitDisabled(economy)) continue;
-        if (economy === UnitType.Port && !hasCoastalTiles) continue;
-        if (this.maybeSpawnStructure(economy)) return true;
+    const empire = this.player.empire();
+    if (empire && this.random.probability(0.45)) {
+      const vassalBuildings = [
+        UnitType.Port,
+        UnitType.SAMLauncher,
+        UnitType.Factory,
+      ].filter(
+        (b) =>
+          !config.isUnitDisabled(b) && (b !== UnitType.Port || hasCoastalTiles),
+      );
+      const probabilities = [0.5, 0.7, 1];
+      for (let i = 0; i < vassalBuildings.length; i++) {
+        const building = vassalBuildings[i];
+        if (
+          !this.random.probability(
+            probabilities.length - vassalBuildings.length + i,
+          )
+        )
+          continue;
+        if (this.maybeSpawnStructure(building)) return true;
       }
     }
 
@@ -666,11 +684,6 @@ export class NationStructureBehavior {
       UnitType.SAMLauncher,
       UnitType.MissileSilo,
     ];
-
-    const nukesEnabled =
-      !config.isUnitDisabled(UnitType.AtomBomb) ||
-      !config.isUnitDisabled(UnitType.HydrogenBomb) ||
-      !config.isUnitDisabled(UnitType.MIRV);
 
     for (const structureType of buildOrder) {
       // Skip disabled structure types

@@ -587,7 +587,7 @@ export class ControlPanel extends LitElement implements Controller {
           >
         </div>
         <!-- Troop bar -->
-        <div class="flex-1 ${this.tutorialHighlightClass("troops")}">
+        <div class="flex-1 min-w-0 ${this.tutorialHighlightClass("troops")}">
           ${this.renderDesktopTroopBar()}
         </div>
         <!-- Gold -->

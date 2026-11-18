@@ -38,6 +38,11 @@ export interface ComputePlayerStatusOptions {
    */
   isTransitiveTarget?: (sid: number) => boolean;
   /**
+   * Resolves a player id on a vassalage row to a smallID. Omit in replay,
+   * where the vassal icon stays off.
+   */
+  playerIDToSmallID?: (id: string) => number | undefined;
+  /**
    * Ticks a side must be below the bar before it drains (doomsday clock). Past
    * this the skull holds steady instead of blinking. Omit to treat any flagged
    * side as draining.
@@ -131,6 +136,7 @@ export function computePlayerStatus(
     let alliance = false;
     let target = false;
     let embargo = false;
+    let vassal = false;
     let allianceReq = false;
     let allianceFraction = 0;
     let allianceRemainingTicks = 0;
@@ -147,6 +153,15 @@ export function computePlayerStatus(
       embargo =
         localPlayer.embargoes.includes(sid) ||
         ps.embargoes.includes(localPlayerSmallID);
+      const toSmallID = opts.playerIDToSmallID;
+      if (toSmallID !== undefined) {
+        for (const row of localPlayer.vassalages ?? []) {
+          if (row.isOtherVassal && toSmallID(row.other) === sid) {
+            vassal = true;
+            break;
+          }
+        }
+      }
 
       if (
         alliance &&
@@ -183,6 +198,7 @@ export function computePlayerStatus(
       allianceReq ||
       target ||
       embargo ||
+      vassal ||
       nukeTargetsMe
     ) {
       result.set(sid, {
@@ -197,6 +213,7 @@ export function computePlayerStatus(
         allianceReq,
         target,
         embargo,
+        vassal,
         nukeActive,
         nukeTargetsMe,
         traitorRemainingTicks,

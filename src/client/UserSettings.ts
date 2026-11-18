@@ -234,10 +234,12 @@ export const ACTIVE_LOADOUT_KEY = "settings.activeLoadout";
 // Keep the existing storage key so the rename does not reset saved columns.
 export const PLAYER_STATS_COLUMNS_KEY = "settings.leaderboardColumns";
 export const TEAM_STATS_COLUMNS_KEY = "settings.teamStatsColumns";
+export const VASSAL_STATS_COLUMNS_KEY = "settings.vassalStatsColumns";
 export const FAVORITE_EMOJIS_KEY = "settings.favoriteEmojis";
 const STATS_COLUMNS_KEYS: Record<StatsTableKind, string> = {
   player: PLAYER_STATS_COLUMNS_KEY,
   team: TEAM_STATS_COLUMNS_KEY,
+  vassal: VASSAL_STATS_COLUMNS_KEY,
 };
 
 /**

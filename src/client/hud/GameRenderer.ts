@@ -48,6 +48,7 @@ import { SettingsModal } from "./layers/SettingsModal";
 import { SpawnTimer } from "./layers/SpawnTimer";
 import { TutorialPanel } from "./layers/TutorialPanel";
 import { UnitDisplay } from "./layers/UnitDisplay";
+import { VassalPanel } from "./layers/VassalPanel";
 import { WinModal } from "./layers/WinModal";
 import { loadAllSprites } from "./SpriteLoader";
 
@@ -109,6 +110,14 @@ export function createRenderer(
   controlPanel.eventBus = eventBus;
   controlPanel.uiState = uiState;
   controlPanel.game = game;
+
+  const vassalPanel = document.querySelector("vassal-panel") as VassalPanel;
+  if (!(vassalPanel instanceof VassalPanel)) {
+    console.error("vassal panel not found");
+  }
+  vassalPanel.eventBus = eventBus;
+  vassalPanel.uiState = uiState;
+  vassalPanel.game = game;
 
   const eventsDisplay = document.querySelector(
     "events-display",
@@ -371,6 +380,7 @@ export function createRenderer(
     unitDisplay,
     gameRightSidebar,
     controlPanel,
+    vassalPanel,
     playerInfo,
     winModal,
     newLobbyPrompt,

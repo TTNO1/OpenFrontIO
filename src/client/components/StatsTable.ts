@@ -20,6 +20,12 @@ export interface StatsRow {
   emphasized?: boolean;
   pinned?: boolean;
   onClick?: () => void;
+  /** Button in the trailing track, same cell the column picker occupies in the header. */
+  action?: {
+    icon: string;
+    title: string;
+    onClick: (event: Event) => void;
+  };
 }
 
 /** A row plus the rank it renders at (list-wide, not window-relative). */
@@ -271,7 +277,7 @@ export abstract class StatsTable extends LitElement {
   ) {
     return html`
       <div
-        class="stats-table-row grid col-span-full hover:bg-slate-600/60 ${
+        class="stats-table-row grid col-span-full items-center hover:bg-slate-600/60 ${
           pinned ? "stats-table-pinned-row bg-gray-700/95" : ""
         } ${row.emphasized ? "font-bold" : ""} ${
           row.onClick ? "cursor-pointer" : ""
@@ -295,9 +301,33 @@ export abstract class StatsTable extends LitElement {
             ),
         )}
         <div
-          class="h-6 md:h-8 lg:h-9 ${DIVIDER_CLASS} ${borderClass}"
-          aria-hidden="true"
-        ></div>
+          class="${
+            row.action ? "" : "h-6 md:h-8 lg:h-9"
+          } ${DIVIDER_CLASS} ${borderClass} flex items-center justify-center"
+          @click=${(event: Event) => event.stopPropagation()}
+        >
+          ${
+            row.action
+              ? html`<button
+                  type="button"
+                  class="flex items-center justify-center rounded border border-slate-500 bg-gray-700/70 hover:bg-gray-600"
+                  style="width: calc(1.75rem * 2.25); height: calc(1.75rem * 1.25); margin: 0.125rem calc(0.125rem * 1.5);"
+                  title=${row.action.title}
+                  @click=${(event: Event) => {
+                    event.stopPropagation();
+                    row.action?.onClick(event);
+                  }}
+                >
+                  <img
+                    src=${row.action.icon}
+                    alt=${row.action.title}
+                    width="22"
+                    height="22"
+                  />
+                </button>`
+              : nothing
+          }
+        </div>
       </div>
     `;
   }
@@ -342,9 +372,12 @@ export abstract class StatsTable extends LitElement {
     const bottomSpacerPx = (listRows.length - lastIndex) * this.rowHeightPx;
     // "auto" tracks stay content-sized intrinsically, then split only the
     // spare width supplied by a wider sibling; fixed tracks never stretch.
+    const trailingTrack = this.rows.some((row) => row.action !== undefined)
+      ? "4.5rem"
+      : PICKER_TRACK;
     const gridTemplate = `${columns
       .map((column) => column.width)
-      .join(" ")} ${PICKER_TRACK}`;
+      .join(" ")} ${trailingTrack}`;
     const scrollHeight =
       pinnedRow === null
         ? "max-h-[7.5rem] md:max-h-[10rem] lg:max-h-[11.25rem]"

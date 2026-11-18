@@ -550,6 +550,7 @@ export class GameView implements GameLike {
       isTransitiveTarget: (sid) =>
         (this._markedPlayers?.has(sid) ?? false) ||
         (this._myPlayer?.hasTransitiveTarget(sid) ?? false),
+      playerIDToSmallID: (id) => this._players.get(id)?.smallID(),
       doomsdayClockWarnTicks:
         this._config.doomsdayClockConfig().warnSeconds * 10,
     });

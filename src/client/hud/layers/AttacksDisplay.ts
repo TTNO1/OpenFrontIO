@@ -9,12 +9,7 @@ import {
   TileDonationUpdate,
   UnitIncomingUpdate,
 } from "@openfront/engine-api/game/GameUpdates";
-<<<<<<< HEAD
 import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
-import { assetUrl } from "@openfront/shared/AssetUrls";
-=======
-import { renderTroops } from "@openfront/engine-lib/Format";
->>>>>>> upstream/main
 import { EventBus } from "@openfront/shared/EventBus";
 import { html, LitElement, nothing, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -38,12 +33,6 @@ import { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
 import { getColoredSprite } from "../SpriteLoader";
-<<<<<<< HEAD
-import { TileDonation } from "@openfront/engine/game/Game";
-const soldierIcon = assetUrl("images/SoldierIcon.svg");
-const swordIcon = assetUrl("images/SwordIcon.svg");
-const landIcon = assetUrl("images/TileLandIconWhite.svg");
-=======
 
 // Look. Sizes, colours, radii and spacing of each part live here, so a
 // change of look is one edit. The templates below only hold structure.
@@ -74,6 +63,7 @@ const NAME_TONE = {
   attack: "text-white/70",
   boat: "text-white/70",
   land: "text-white/55",
+  tiles: "text-white/55",
 } as const;
 const ETA = "ms-auto shrink-0 text-[11px] tabular-nums text-white/55";
 const END_BUTTON = `relative me-0.5 grid size-5.5 shrink-0 place-items-center rounded-sm ${FOCUS}`;
@@ -94,7 +84,7 @@ interface AttackRow {
   // tap and its click must not slide another row's buttons under the finger.
   key: string;
   dir: "in" | "out";
-  kind: "attack" | "land" | "boat";
+  kind: "attack" | "land" | "boat" | "tiles";
   troops: number;
   name: string;
   boat?: UnitView;
@@ -104,7 +94,6 @@ interface AttackRow {
   onRetaliate?: () => void;
   onCancel?: () => void;
 }
->>>>>>> upstream/main
 
 @customElement("attacks-display")
 export class AttacksDisplay extends LitElement implements Controller {
@@ -146,6 +135,7 @@ export class AttacksDisplay extends LitElement implements Controller {
     this.outgoingAttacks = [];
     this.outgoingLandAttacks = [];
     this.outgoingBoats = [];
+    this.outgoingTileDonations = [];
     this.incomingBoats = [];
     this.active = false;
     this._isVisible = false;
@@ -216,83 +206,10 @@ export class AttacksDisplay extends LitElement implements Controller {
     this.requestUpdate();
   }
 
-<<<<<<< HEAD
-  private renderButton(options: {
-    content: any;
-    onClick?: () => void;
-    className?: string;
-    disabled?: boolean;
-    translate?: boolean;
-    hidden?: boolean;
-  }) {
-    const {
-      content,
-      onClick,
-      className = "",
-      disabled = false,
-      translate = true,
-      hidden = false,
-    } = options;
-
-    if (hidden) {
-      return html``;
-    }
-
-    return html`
-      <button
-        class="${className}"
-        @click=${onClick}
-        ?disabled=${disabled}
-        ?translate=${translate}
-      >
-        ${content}
-      </button>
-    `;
-  }
-
   private emitCancelTileDonation(id: string) {
     this.eventBus.emit(new CancelTileDonationIntentEvent(id));
   }
 
-  private renderTileDonations() {
-    if (this.outgoingTileDonations.length === 0) return html``;
-    return this.outgoingTileDonations.map(
-      (donation) => html`
-        <div
-          class="flex items-center gap-0.5 w-full bg-gray-800/92 backdrop-blur-sm sm:rounded-lg px-1.5 py-0.5 overflow-hidden"
-        >
-          ${this.renderButton({
-            content: html`<span class="inline-flex items-center"
-                ><img
-                  src="${landIcon}"
-                  class="h-4 w-4"
-                  style="filter: brightness(0) saturate(100%) invert(62%) sepia(80%) saturate(500%) hue-rotate(175deg) brightness(100%)"
-                />↑</span
-              ><span class="ml-1">${renderNumber(donation.tiles)}</span>
-              <span class="truncate ml-1"
-                >${(
-                  this.game.playerBySmallID(donation.recipientID) as PlayerView
-                )?.displayName()}</span
-              > `,
-            onClick: async () => this.tileDonationOnClick(donation),
-            className:
-              "text-left text-aquarius inline-flex items-center gap-0.5 lg:gap-1 min-w-0",
-            translate: false,
-          })}
-          ${this.renderButton({
-            content: "❌",
-            onClick: () => this.emitCancelTileDonation(donation.id),
-            className:
-              "ml-auto inline-flex items-center justify-center cursor-pointer px-1.5 py-1",
-            translate: false,
-          })}
-        </div>
-      `,
-    );
-  }
-
-=======
->>>>>>> upstream/main
   private emitCancelAttackIntent(id: string) {
     const myPlayer = this.game.myPlayer();
     if (!myPlayer) return;
@@ -342,7 +259,7 @@ export class AttacksDisplay extends LitElement implements Controller {
       this.emitGoToPlayerEvent(attack.attackerID);
     }
   }
-  
+
   private async tileDonationOnClick(donation: TileDonationUpdate) {
     this.emitGoToPlayerEvent(donation.recipientID);
   }
@@ -457,6 +374,22 @@ export class AttacksDisplay extends LitElement implements Controller {
     }));
   }
 
+  private outgoingTileDonationRows(): AttackRow[] {
+    return this.outgoingTileDonations.map((donation) => ({
+      key: `out-tiles-${donation.id}`,
+      dir: "out" as const,
+      kind: "tiles" as const,
+      troops: donation.tiles,
+      name:
+        (
+          this.game.playerBySmallID(donation.recipientID) as PlayerView
+        )?.displayName() ?? "",
+      retreating: false,
+      onGoTo: () => this.tileDonationOnClick(donation),
+      onCancel: () => this.emitCancelTileDonation(donation.id),
+    }));
+  }
+
   private outgoingBoatRows(): AttackRow[] {
     return this.outgoingBoats.map((boat) => ({
       key: `out-boat-${boat.id()}`,
@@ -544,13 +477,23 @@ export class AttacksDisplay extends LitElement implements Controller {
             row.boat
               ? this.renderBoatIcon(row.boat)
               : html`<of-icon
-                  name=${row.dir === "in" ? "shield" : "sword"}
+                  name=${
+                    row.kind === "tiles"
+                      ? "donate-tiles"
+                      : row.dir === "in"
+                        ? "shield"
+                        : "sword"
+                  }
                   size=${ICON_SIZE.lead}
                   class=${ROW_TONE[row.dir]}
                 ></of-icon>`
           }
           <span class="${TROOPS} ${ROW_TONE[row.dir]}"
-            >${renderTroops(row.troops)}</span
+            >${
+              row.kind === "tiles"
+                ? renderNumber(row.troops)
+                : renderTroops(row.troops)
+            }</span
           >
           <span class="${NAME} ${NAME_TONE[row.kind]}">${row.name}</span>
           ${row.eta ? html`<span class=${ETA}>${row.eta}</span>` : nothing}
@@ -565,48 +508,27 @@ export class AttacksDisplay extends LitElement implements Controller {
       return html``;
     }
 
-<<<<<<< HEAD
-    const hasAnything =
-      this.outgoingAttacks.length > 0 ||
-      this.outgoingTileDonations.length > 0 ||
-      this.outgoingLandAttacks.length > 0 ||
-      this.outgoingBoats.length > 0 ||
-      this.incomingAttacks.length > 0 ||
-      this.incomingBoats.length > 0;
-
-    if (!hasAnything) {
-=======
     // Attacks on me first: the list shows three rows before it scrolls, and
     // those are the ones that need an answer.
     const rows = [
       ...this.incomingAttackRows(),
       ...this.incomingBoatRows(),
       ...this.outgoingAttackRows(),
+      ...this.outgoingTileDonationRows(),
       ...this.landAttackRows(),
       ...this.outgoingBoatRows(),
     ];
     if (rows.length === 0) {
->>>>>>> upstream/main
       return html``;
     }
 
     return html`
-<<<<<<< HEAD
-      <div
-        class="w-full mb-1 mt-1 sm:mt-0 pointer-events-auto grid grid-cols-2 gap-1 text-white text-sm lg:text-base max-h-[7rem] overflow-y-auto"
-      >
-        ${this.renderOutgoingAttacks()} ${this.renderTileDonations()}
-        ${this.renderOutgoingLandAttacks()}
-        ${this.renderBoats()} ${this.renderIncomingAttacks()}
-        ${this.renderIncomingBoats()}
-=======
       <div class=${LIST}>
         ${repeat(
           rows,
           (row) => row.key,
           (row) => this.renderRow(row),
         )}
->>>>>>> upstream/main
       </div>
     `;
   }

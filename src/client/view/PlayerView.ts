@@ -245,11 +245,7 @@ export class PlayerView implements PlayerLike {
   private vassalTerritoryColor(): Colord {
     const empire = this.empire();
     if (empire === null) return this._territoryColor;
-    return gammaMix(
-      empire.originalTerritoryColor(),
-      this._territoryColor,
-      0.55,
-    );
+    return gammaMix(empire.originalTerritoryColor(), this._territoryColor, 0.5);
   }
 
   structureColors(): { light: Colord; dark: Colord } {

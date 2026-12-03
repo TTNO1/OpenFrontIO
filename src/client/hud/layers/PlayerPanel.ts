@@ -69,26 +69,7 @@ import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import "./PlayerModerationModal";
 import "./PlayerReportModal";
 import "./SendResourceModal";
-<<<<<<< HEAD
-const allianceIcon = assetUrl("images/AllianceIconWhite.svg");
-const chatIcon = assetUrl("images/ChatIconWhite.svg");
-const donateGoldIcon = assetUrl("images/DonateGoldIconWhite.svg");
-const donateTroopIcon = assetUrl("images/DonateTroopIconWhite.svg");
-const donateTilesIcon = assetUrl("images/DonateTilesIconWhite.svg");
-const emojiIcon = assetUrl("images/EmojiIconWhite.svg");
-const reportIcon = assetUrl("images/SirenIconWhite.svg");
-const shieldIcon = assetUrl("images/ShieldIconWhite.svg");
-const stopTradingIcon = assetUrl("images/StopIconWhite.svg");
-const targetIcon = assetUrl("images/TargetIconWhite.svg");
-const startTradingIcon = assetUrl("images/TradingIconWhite.svg");
-const traitorIcon = assetUrl("images/TraitorIconLightRed.svg");
-const breakAllianceIcon = assetUrl("images/TraitorIconWhite.svg");
-const becomeVassalIcon = assetUrl("images/BecomeVassalIconWhite.svg");
-const commitTroopIcon = assetUrl("images/CommitTroopsIconWhite.svg");
-const makeVassalIcon = assetUrl("images/MakeVassalIconWhite.svg");
-=======
 import { visiblePlayerCard } from "./VisiblePlayerCard";
->>>>>>> upstream/main
 
 export function emptyPlayerActions(): PlayerActions {
   return {
@@ -985,13 +966,9 @@ export class PlayerPanel extends LitElement implements Controller {
           >
         </div>
 
-<<<<<<< HEAD
-        <div
-          class="inline-flex items-center gap-1.5 rounded-lg bg-white/4 px-3 py-1.5
-                    text-white w-35 shrink-0"
-        >
-          <span class="mr-0.5">🛡️</span>
-          <span class="flex flex-col leading-none" translate="no">
+        <div class="flex h-9 items-center gap-2 rounded-lg bg-white/6 px-3">
+          <of-icon name="troops" size="16" class="text-aquarius"></of-icon>
+          <span class="flex min-w-0 flex-col leading-none" translate="no">
             <span class="tabular-nums font-semibold">
               ${renderTroops(other.troops() || 0)}
             </span>
@@ -1004,12 +981,6 @@ export class PlayerPanel extends LitElement implements Controller {
                   >`
                 : ""
             }
-=======
-        <div class="flex h-9 items-center gap-2 rounded-lg bg-white/6 px-3">
-          <of-icon name="troops" size="16" class="text-aquarius"></of-icon>
-          <span translate="no" class="tabular-nums font-semibold">
-            ${renderTroops(other.troops() || 0)}
->>>>>>> upstream/main
           </span>
           <span class="min-w-0 truncate text-white/70">
             ${translateText("player_panel.troops")}</span
@@ -1332,8 +1303,7 @@ export class PlayerPanel extends LitElement implements Controller {
               ? actionButton({
                   onClick: (e: MouseEvent) =>
                     this.handleDonateTilesClick(e, my, other),
-                  icon: donateTilesIcon,
-                  iconAlt: "Land",
+                  icon: "donate-tiles",
                   title: translateText("player_panel.send_land"),
                   label: translateText("player_panel.land"),
                   type: "normal",
@@ -1345,8 +1315,7 @@ export class PlayerPanel extends LitElement implements Controller {
               ? actionButton({
                   onClick: (e: MouseEvent) =>
                     this.handleCommitTroopsClick(e, other),
-                  icon: commitTroopIcon,
-                  iconAlt: "Garrison",
+                  icon: "garrison",
                   title: translateText("player_panel.commit_troops"),
                   label: translateText("player_panel.commit_troops"),
                   type: "normal",
@@ -1408,8 +1377,7 @@ export class PlayerPanel extends LitElement implements Controller {
                       ? actionButton({
                           onClick: (e: MouseEvent) =>
                             this.handleVassalageRequest(e, other, true),
-                          icon: makeVassalIcon,
-                          iconAlt: "Make vassal",
+                          icon: "empire",
                           title: translateText("player_panel.request_empire"),
                           label: translateText("player_panel.request_empire"),
                           type: "indigo",
@@ -1421,8 +1389,7 @@ export class PlayerPanel extends LitElement implements Controller {
                       ? actionButton({
                           onClick: (e: MouseEvent) =>
                             this.handleVassalageRequest(e, other, false),
-                          icon: becomeVassalIcon,
-                          iconAlt: "Become vassal",
+                          icon: "vassal",
                           title: translateText(
                             "player_panel.request_vassalage",
                           ),
@@ -1438,8 +1405,7 @@ export class PlayerPanel extends LitElement implements Controller {
                       ? actionButton({
                           onClick: (e: MouseEvent) =>
                             this.handleBreakVassalage(e, other),
-                          icon: breakAllianceIcon,
-                          iconAlt: "Break vassalage",
+                          icon: "break-alliance",
                           title: translateText("player_panel.break_vassalage"),
                           label: translateText("player_panel.break_vassalage"),
                           type: "red",
@@ -1545,7 +1511,12 @@ export class PlayerPanel extends LitElement implements Controller {
                         .open=${this.sendMode !== "none"}
                         .mode=${this.sendMode}
                         .total=${
-                          this.sendMode === "troops" ? myTroopsNum : myGoldNum
+                          this.sendMode === "troops" ||
+                          this.sendMode === "commit"
+                            ? myTroopsNum
+                            : this.sendMode === "tiles"
+                              ? myTilesNum
+                              : myGoldNum
                         }
                         .uiState=${this.uiState}
                         .myPlayer=${viewer}
@@ -1553,7 +1524,8 @@ export class PlayerPanel extends LitElement implements Controller {
                         .gameView=${this.g}
                         .eventBus=${this.eventBus}
                         .format=${
-                          this.sendMode === "troops"
+                          this.sendMode === "troops" ||
+                          this.sendMode === "commit"
                             ? renderTroops
                             : renderNumber
                         }
@@ -1596,72 +1568,8 @@ export class PlayerPanel extends LitElement implements Controller {
 
               <ui-divider color="bg-white/10"></ui-divider>
 
-<<<<<<< HEAD
-                    ${
-                      this.sendTarget && !isSpectator
-                        ? html`
-                            <send-resource-modal
-                              .open=${this.sendMode !== "none"}
-                              .mode=${this.sendMode}
-                              .total=${
-                                this.sendMode === "troops" ||
-                                this.sendMode === "commit"
-                                  ? myTroopsNum
-                                  : this.sendMode === "tiles"
-                                    ? myTilesNum
-                                    : myGoldNum
-                              }
-                              .uiState=${this.uiState}
-                              .myPlayer=${viewer}
-                              .target=${this.sendTarget}
-                              .gameView=${this.g}
-                              .eventBus=${this.eventBus}
-                              .format=${
-                                this.sendMode === "troops" ||
-                                this.sendMode === "commit"
-                                  ? renderTroops
-                                  : renderNumber
-                              }
-                              @confirm=${this.confirmSend}
-                              @close=${this.closeSend}
-                            ></send-resource-modal>
-                          `
-                        : ""
-                    }
-                    ${
-                      this.moderationTarget
-                        ? html`
-                            <player-moderation-modal
-                              .open=${true}
-                              .myPlayer=${viewer}
-                              .target=${this.moderationTarget}
-                              .eventBus=${this.eventBus}
-                              .isAdmin=${this.isAdminRole}
-                              .alreadyKicked=${this.kickedPlayerIDs.has(
-                                String(this.moderationTarget.id()),
-                              )}
-                              @close=${this.closeModeration}
-                              @kicked=${this.handleModerationKicked}
-                            ></player-moderation-modal>
-                          `
-                        : ""
-                    }
-                    ${
-                      this.reportTarget
-                        ? html`
-                            <player-report-modal
-                              .open=${true}
-                              .target=${this.reportTarget}
-                              .eventBus=${this.eventBus}
-                              @close=${this.closeReport}
-                            ></player-report-modal>
-                          `
-                        : ""
-                    }
-=======
               <!-- Resources -->
               ${this.renderResources(other)}
->>>>>>> upstream/main
 
               <!-- Rocket direction toggle -->
               ${
@@ -1678,34 +1586,8 @@ export class PlayerPanel extends LitElement implements Controller {
               <ui-divider color="bg-white/10"></ui-divider>
 
               <!-- Alliances list -->
-              ${this.renderAlliances(other)}
+              ${this.renderAlliances(other)} ${this.renderVassalage(other)}
 
-<<<<<<< HEAD
-                    <ui-divider></ui-divider>
-
-                    <!-- Alliances list -->
-                    ${this.renderAlliances(other)}
-                    ${this.renderVassalage(other)}
-
-                    <!-- Alliance time remaining -->
-                    ${this.renderAllianceExpiry()}
-                    ${
-                      !isSpectator
-                        ? html`
-                            <ui-divider></ui-divider>
-                            <!-- Actions -->
-                            ${this.renderActions(viewer, other)}
-                          `
-                        : my
-                          ? // Dead (or not yet spawned) players still get to
-                            // report and, as host/admin, moderate.
-                            this.renderModeration(my, other, this.isAdminRole)
-                          : ""
-                    }
-                  </div>
-                </div>
-              </div>
-=======
               <!-- Alliance time remaining -->
               ${this.renderAllianceExpiry()}
               ${
@@ -1721,7 +1603,6 @@ export class PlayerPanel extends LitElement implements Controller {
                       this.renderModeration(my, other, this.isAdminRole)
                     : ""
               }
->>>>>>> upstream/main
             </div>
           </div>
         </div>

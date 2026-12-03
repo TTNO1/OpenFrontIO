@@ -148,14 +148,11 @@ interface ActionableEvent {
   allianceID?: number;
   duration?: Tick;
   requestorID: number;
-<<<<<<< HEAD
   vassalage?: boolean;
-=======
   /** The line read out when the card arrived, with the time it gave. */
   spoken?: string;
   /** The button that answered the card, while the card shows the answer. */
   answered?: CardAction;
->>>>>>> upstream/main
 }
 
 // An answered card stays until its fold ends: the reply, the expiry and a
@@ -249,33 +246,6 @@ export class ActionableEvents extends LitElement implements Controller {
       }
     }
 
-<<<<<<< HEAD
-    const remainingEvents = this.events.filter((event) => {
-      if (
-        event.duration !== undefined &&
-        this.game.ticks() - event.createdAt >= event.duration
-      ) {
-        return false;
-      }
-      if (
-        event.type !== MessageType.ALLIANCE_REQUEST &&
-        event.vassalage !== true
-      ) {
-        return true;
-      }
-      const requestor = this.game.playerBySmallID(event.requestorID);
-      if (!requestor?.isPlayer() || !(requestor as PlayerView).isAlive()) {
-        return false;
-      }
-      const asker = requestor as PlayerView;
-      // A vassalage card is not an alliance request. Keep it while their
-      // vassalage request to us is still pending.
-      if (event.vassalage === true) {
-        return asker.isRequestingVassalageWith(myPlayer);
-      }
-      return asker.isRequestingAllianceWith(myPlayer);
-    });
-=======
     // A card asks for an answer within seconds, so it is read out at once,
     // with the time it gives. Not in a replay, nor while the game catches up
     // on missed turns: cards come and go many ticks at a time there.
@@ -296,23 +266,33 @@ export class ActionableEvents extends LitElement implements Controller {
       }
     }
 
-    const remainingEvents = this.events.filter(
-      (event) =>
-        !isOpen(event) ||
-        ((event.duration === undefined ||
-          requestTicksLeft(event.createdAt, this.game.ticks(), event.duration) >
-            0) &&
-          (event.type !== MessageType.ALLIANCE_REQUEST ||
-            // We remove Alliance Requests if the requestor is dead.
-            ((
-              this.game.playerBySmallID(event.requestorID) as PlayerView
-            ).isAlive() &&
-              // We remove Alliance Requests if the requestor is no longer requesting an alliance with us.
-              (
-                this.game.playerBySmallID(event.requestorID) as PlayerView
-              ).isRequestingAllianceWith(this.game.myPlayer() as PlayerView)))),
-    );
->>>>>>> upstream/main
+    const remainingEvents = this.events.filter((event) => {
+      if (!isOpen(event)) return true;
+      if (
+        event.duration !== undefined &&
+        requestTicksLeft(event.createdAt, this.game.ticks(), event.duration) <=
+          0
+      ) {
+        return false;
+      }
+      if (event.vassalage === true) {
+        const requestor = this.game.playerBySmallID(
+          event.requestorID,
+        ) as PlayerView;
+        return (
+          requestor.isAlive() && requestor.isRequestingVassalageWith(myPlayer)
+        );
+      }
+      if (event.type !== MessageType.ALLIANCE_REQUEST) {
+        return true;
+      }
+      const requestor = this.game.playerBySmallID(
+        event.requestorID,
+      ) as PlayerView;
+      return (
+        requestor.isAlive() && requestor.isRequestingAllianceWith(myPlayer)
+      );
+    });
 
     if (this.events.length !== remainingEvents.length) {
       this.events = remainingEvents;
@@ -466,14 +446,14 @@ export class ActionableEvents extends LitElement implements Controller {
       ),
       buttons: [
         {
+          kind: "focus",
           text: translateText("events_display.focus"),
-          className: "btn-gray",
           action: () => this.eventBus.emit(new GoToPlayerEvent(requestor)),
           preventClose: true,
         },
         {
+          kind: "accept",
           text: translateText("events_display.accept_alliance"),
-          className: "btn",
           action: () => {
             this.eventBus.emit(
               new SendVassalageRequestIntentEvent(requestor, !iAmTheVassal),
@@ -481,8 +461,8 @@ export class ActionableEvents extends LitElement implements Controller {
           },
         },
         {
+          kind: "reject",
           text: translateText("events_display.reject_alliance"),
-          className: "btn-info",
           action: () => {
             this.eventBus.emit(new SendVassalageRejectIntentEvent(requestor));
           },
@@ -505,7 +485,9 @@ export class ActionableEvents extends LitElement implements Controller {
     }
     const requestorID = update.request.requestorID;
     const remaining = this.events.filter(
-      (event) => !(event.vassalage === true && event.focusID === requestorID),
+      (event) =>
+        !isOpen(event) ||
+        !(event.vassalage === true && event.focusID === requestorID),
     );
     if (remaining.length !== this.events.length) {
       this.events = remaining;
@@ -526,6 +508,7 @@ export class ActionableEvents extends LitElement implements Controller {
         !isOpen(event) ||
         !(
           event.type === MessageType.ALLIANCE_REQUEST &&
+          event.vassalage !== true &&
           event.focusID === requestorID
         ),
     );

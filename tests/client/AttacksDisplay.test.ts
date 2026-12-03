@@ -89,6 +89,7 @@ describe("attacks-display", () => {
       troops: () => 10_000,
       incomingAttacks: () => world.incoming ?? [],
       outgoingAttacks: () => world.outgoing ?? [],
+      outgoingTileDonations: () => [],
       units: () => world.myBoats ?? [],
     };
     const units = new Map(

@@ -6,7 +6,6 @@ import { SendCommitTroopsIntentEvent } from "../../Transport";
 import type { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import type { GameView, PlayerView } from "../../view";
-import { commitTroopsIcon } from "../HotbarIcons";
 import { type ColumnDef, columnValues } from "./lib/StatsColumns";
 
 @customElement("vassal-stats")
@@ -39,7 +38,7 @@ export class VassalStats extends StatsTable {
         },
         action: link.isOtherVassal
           ? {
-              icon: commitTroopsIcon,
+              icon: "garrison",
               title: translateText("vassal_panel.commit"),
               onClick: (event) => {
                 event.stopPropagation();

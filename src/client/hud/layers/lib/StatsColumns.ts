@@ -4,27 +4,6 @@ import type { OfIconName } from "../../../components/OfIcon";
 import type { ColumnId, StatsTableKind } from "../../../StatsConstants";
 import { translateText } from "../../../Utils";
 import type { GameView, PlayerView } from "../../../view";
-<<<<<<< HEAD
-import {
-  allianceIcon,
-  cityIcon,
-  claimIcon,
-  factoryIcon,
-  goldCoinIcon,
-  guildIcon,
-  missileSiloIcon,
-  portIcon,
-  profileIcon,
-  samLauncherIcon,
-  commitTroopsIcon,
-  soldierIcon,
-  teamIcon,
-  traitorIcon,
-  upperLimitIcon,
-  warshipIcon,
-} from "../../HotbarIcons";
-=======
->>>>>>> upstream/main
 import { goldRateTracker } from "./GoldRateTracker";
 
 export { type ColumnId } from "../../../StatsConstants";
@@ -157,12 +136,8 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
       "calc(var(--stats-name, 100px) + var(--stats-chip, 0.75rem) - var(--stats-end-track, 0px))",
     widest: () => [],
     align: "start",
-<<<<<<< HEAD
-    kinds: ["player", "vassal"],
-=======
     headerAlign: "center",
-    kinds: ["player"],
->>>>>>> upstream/main
+    kinds: ["player", "vassal"],
     isHideable: false,
     cell: (row) => row.name,
   }),
@@ -242,15 +217,11 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
   defineColumn({
     id: "gold",
     labelKey: "leaderboard.gold",
-<<<<<<< HEAD
-    headerVisual: { kind: "icon", src: goldCoinIcon },
-    kinds: ["player", "team", "vassal"],
-=======
     headerVisual: { kind: "icon", icon: "gold" },
     headerAlign: "center",
+    kinds: ["player", "team", "vassal"],
     // Late in a long game a player, and sooner a team, holds over 100M.
     widest: () => ["888.8M"],
->>>>>>> upstream/main
     // Gold is a bigint, but game values remain safely below Number.MAX_SAFE_INTEGER.
     value: (player) => Number(player.gold()),
     cell: (row) => renderNumber(row.value),
@@ -313,7 +284,7 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
       ...troopHeaderVisual,
       superscript: { icon: "max" },
     },
-<<<<<<< HEAD
+    headerAlign: "center",
     kinds: ["player", "team", "vassal"],
     value: (player, game) => game.config().maxTroops(player),
     cell: (row) => renderTroops(row.value),
@@ -321,28 +292,14 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
   defineColumn({
     id: "garrison",
     labelKey: "player_panel.commit_troops",
-    headerVisual: { kind: "icon", src: commitTroopsIcon, white: true },
+    headerVisual: { kind: "icon", icon: "garrison" },
     kinds: ["vassal"],
     value: (player) => player.absorption(),
-    cell: (row) => renderTroops(row.value),
-  }),
-  unitColumn("cities", "leaderboard.cities", UnitType.City, cityIcon),
-  unitColumn("ports", "leaderboard.ports", UnitType.Port, portIcon),
-  unitColumn(
-    "factories",
-    "leaderboard.factories",
-    UnitType.Factory,
-    factoryIcon,
-  ),
-=======
-    headerAlign: "center",
-    value: (player, game) => game.config().maxTroops(player),
     cell: (row) => renderTroops(row.value),
   }),
   unitColumn("cities", "leaderboard.cities", UnitType.City, "city"),
   unitColumn("ports", "leaderboard.ports", UnitType.Port, "port"),
   unitColumn("factories", "leaderboard.factories", UnitType.Factory, "factory"),
->>>>>>> upstream/main
   unitColumn(
     "silos",
     "leaderboard.launchers",

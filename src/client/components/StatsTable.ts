@@ -44,7 +44,7 @@ export interface StatsRow {
   onClick?: () => void;
   /** Button in the trailing track, same cell the column picker occupies in the header. */
   action?: {
-    icon: string;
+    icon: OfIconName;
     title: string;
     onClick: (event: Event) => void;
   };
@@ -114,6 +114,7 @@ const TREND_LABEL: Record<Trend, string> = {
 export const TABLE_NAME: Record<StatsTableKind, string> = {
   player: "leaderboard.players_table",
   team: "leaderboard.teams_table",
+  vassal: "vassal_panel.title",
 };
 
 type RowState = "me" | "mate" | "other";
@@ -1098,13 +1099,6 @@ export abstract class StatsTable extends LitElement {
     // fit it, so the bar never covers the last column.
     return html`
       <div
-<<<<<<< HEAD
-        class="stats-table-row grid col-span-full items-center hover:bg-slate-600/60 ${
-          pinned ? "stats-table-pinned-row bg-gray-700/95" : ""
-        } ${row.emphasized ? "font-bold" : ""} ${
-          row.onClick ? "cursor-pointer" : ""
-        }"
-=======
         class="stats-table-row grid col-span-full ${ROW} ${
           held ? HELD_CLIMBING : CLIMBING
         } ${ROW_STATE[state]} ${
@@ -1118,7 +1112,6 @@ export abstract class StatsTable extends LitElement {
             ? `cursor-pointer ${nearHeld ? NEAR_HELD_HOVER : ROW_HOVER[state]}`
             : ""
         } ${leaving ? "overflow-hidden" : ""}"
->>>>>>> upstream/main
         style="grid-template-columns: subgrid; grid-column: 1 / -1;"
         role="row"
         aria-rowindex=${leaving ? nothing : position + 1}
@@ -1155,18 +1148,15 @@ export abstract class StatsTable extends LitElement {
             );
           },
         )}
-<<<<<<< HEAD
-        <div
-          class="${
-            row.action ? "" : "h-6 md:h-8 lg:h-9"
-          } ${DIVIDER_CLASS} ${borderClass} flex items-center justify-center"
-          @click=${(event: Event) => event.stopPropagation()}
-        >
-          ${
-            row.action
-              ? html`<button
+        ${
+          row.action
+            ? html`<div
+                class="${DIVIDER_CLASS} flex items-center justify-center"
+                @click=${(event: Event) => event.stopPropagation()}
+              >
+                <button
                   type="button"
-                  class="flex items-center justify-center rounded border border-slate-500 bg-gray-700/70 hover:bg-gray-600"
+                  class="flex items-center justify-center rounded border border-white/20 bg-white/10 hover:bg-white/20"
                   style="width: calc(1.75rem * 2.25); height: calc(1.75rem * 1.25); margin: 0.125rem calc(0.125rem * 1.5);"
                   title=${row.action.title}
                   @click=${(event: Event) => {
@@ -1174,19 +1164,11 @@ export abstract class StatsTable extends LitElement {
                     row.action?.onClick(event);
                   }}
                 >
-                  <img
-                    src=${row.action.icon}
-                    alt=${row.action.title}
-                    width="22"
-                    height="22"
-                  />
-                </button>`
-              : nothing
-          }
-        </div>
-=======
-        <div aria-hidden="true"></div>
->>>>>>> upstream/main
+                  <of-icon name=${row.action.icon} size="22"></of-icon>
+                </button>
+              </div>`
+            : html`<div aria-hidden="true"></div>`
+        }
       </div>
     `;
   }
@@ -1238,24 +1220,14 @@ export abstract class StatsTable extends LitElement {
     this.placeLeavingRows(items);
     // "auto" tracks stay content-sized intrinsically, then split only the
     // spare width supplied by a wider sibling; fixed tracks never stretch.
-<<<<<<< HEAD
-    const trailingTrack = this.rows.some((row) => row.action !== undefined)
-      ? "4.5rem"
-      : PICKER_TRACK;
-    const gridTemplate = `${columns
-      .map((column) => column.width)
-      .join(" ")} ${trailingTrack}`;
-    const scrollHeight =
-      pinnedRow === null
-        ? "max-h-[7.5rem] md:max-h-[10rem] lg:max-h-[11.25rem]"
-        : "max-h-[6rem] md:max-h-[8rem] lg:max-h-[9rem]";
-=======
-    // The empty last track only grows to a scrollbar.
+    // The empty last track only grows to a scrollbar, unless a row has an
+    // action button (garrison) that needs a wider trailing cell.
     const gridTemplate = [
       ...columns.map((column) => column.width),
-      "minmax(0px, max-content)",
+      this.rows.some((placed) => placed.row.action !== undefined)
+        ? "4.5rem"
+        : "minmax(0px, max-content)",
     ].join(" ");
->>>>>>> upstream/main
 
     return html`
       <div class="stats-table ${TABLE}">

@@ -14,6 +14,11 @@ vi.mock("../../../../src/client/Utils", () => ({
   getGamesPlayed: vi.fn(() => 10),
   isInIframe: vi.fn(() => false),
   homeHref: vi.fn(() => "/"),
+  exitGame: vi.fn(() => {
+    window.location.href = "/";
+  }),
+  renderDuration: (s: number) => `${s}s`,
+  formatPercentage: (v: number) => `${v * 100}%`,
   TUTORIAL_VIDEO_URL: "https://example.com/tutorial",
 }));
 
@@ -22,6 +27,11 @@ vi.mock("../../../../src/client/Api", () => ({ getUserMe, invalidateUserMe }));
 vi.mock("../../../../src/client/Auth", () => ({
   getAuthHeader: vi.fn(async () => "Bearer test-token"),
   isLoggedIn,
+  // The end screen's "Get the look" asks the session itself (userAuth)
+  // when /users/@me fails; it follows the same mocked session.
+  userAuth: vi.fn(async () =>
+    (await isLoggedIn()) ? { jwt: "test-token", claims: {} } : false,
+  ),
 }));
 
 vi.mock("../../../../src/client/ApiBase", () => ({
@@ -150,6 +160,7 @@ function makeGame(opts: {
   alive?: boolean;
   replay?: boolean;
   gameType?: GameType;
+  resumed?: boolean;
 }) {
   const winUpdate = { winner: ["team", "Red"], allPlayersStats: {} };
   let delivered = false;
@@ -158,10 +169,16 @@ function makeGame(opts: {
     myPlayer: () => ({
       isAlive: () => opts.alive ?? true,
       hasSpawned: () => true,
+      numTilesOwned: () => 100,
       team: () => "Red",
       clientID: () => "me",
     }),
     inSpawnPhase: () => false,
+    ticks: () => 6000,
+    elapsedGameSeconds: () => 600,
+    numLandTiles: () => 1000,
+    numTilesWithFallout: () => 0,
+    playerViews: () => [],
     updatesSinceLastTick: () => {
       if (!opts.ended || delivered) return {};
       delivered = true;
@@ -175,6 +192,7 @@ function makeGame(opts: {
       }),
       isReplay: () => opts.replay ?? false,
     }),
+    resumedFromSave: () => opts.resumed ?? false,
   } as unknown as GameView;
 }
 
@@ -299,6 +317,14 @@ describe("WinModal XP section", () => {
     // And it stops asking.
     await settle(30_000);
     expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+
+  it("shows no XP for a game resumed from a save, and never asks for it", async () => {
+    const fetchMock = stubXpEndpoint([notFound]);
+    await mount(makeGame({ ended: true, resumed: true }));
+    await settle(60_000);
+    expect(modal.querySelector("[data-xp-panel]")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("shows one friendly line for an ineligible game", async () => {

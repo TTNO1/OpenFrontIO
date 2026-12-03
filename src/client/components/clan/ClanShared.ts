@@ -1,3 +1,5 @@
+import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
 import { html, type TemplateResult } from "lit";
 import type {
   ClanJoinRequest,
@@ -6,6 +8,7 @@ import type {
   ClanMemberSort,
   ClanMemberStats,
 } from "../../ClanApi";
+import { resolveCosmetics } from "../../Cosmetics";
 import { showToast, translateText } from "../../Utils";
 import { hasLevel, levelBadgeSlot } from "../LevelBadgeSlot";
 import { playerNameLink } from "../ui/PlayerNameLink";
@@ -14,6 +17,16 @@ export { renderLoadingSpinner } from "../BaseModal";
 export { showToast };
 
 export type ClanRole = "leader" | "officer" | "member";
+
+// Idempotency key for a clan money request (donate, boost, send). UUID when
+// available; crypto.randomUUID is undefined outside secure contexts (e.g. dev
+// over plain http on a LAN address), so fall back to random hex of the same
+// shape. Either way 8–64 chars, as the API requires.
+export function newIdempotencyKey(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 export function defaultOrderForSort(sort: ClanMemberSort): ClanMemberOrder {
   return sort === "default" ? "asc" : "desc";
@@ -94,9 +107,11 @@ function renderPaginationButtons(
         @click=${() => onPageChange(1)}
         ?disabled=${currentPage <= 1}
         class="px-2 py-1 text-xs font-bold rounded-lg transition-all
-          ${currentPage <= 1
-          ? "text-white/20 cursor-not-allowed"
-          : "text-white/60 hover:text-white hover:bg-white/10"}"
+          ${
+          currentPage <= 1
+            ? "text-white/20 cursor-not-allowed"
+            : "text-white/60 hover:text-white hover:bg-white/10"
+        }"
       >
         &lt;&lt;
       </button>
@@ -104,9 +119,11 @@ function renderPaginationButtons(
         @click=${() => onPageChange(Math.max(1, currentPage - 1))}
         ?disabled=${currentPage <= 1}
         class="px-2 py-1 text-xs font-bold rounded-lg transition-all
-          ${currentPage <= 1
-          ? "text-white/20 cursor-not-allowed"
-          : "text-white/60 hover:text-white hover:bg-white/10"}"
+          ${
+          currentPage <= 1
+            ? "text-white/20 cursor-not-allowed"
+            : "text-white/60 hover:text-white hover:bg-white/10"
+        }"
       >
         &lt;
       </button>
@@ -117,9 +134,11 @@ function renderPaginationButtons(
         @click=${() => onPageChange(Math.min(totalPages, currentPage + 1))}
         ?disabled=${currentPage >= totalPages}
         class="px-2 py-1 text-xs font-bold rounded-lg transition-all
-          ${currentPage >= totalPages
-          ? "text-white/20 cursor-not-allowed"
-          : "text-white/60 hover:text-white hover:bg-white/10"}"
+          ${
+          currentPage >= totalPages
+            ? "text-white/20 cursor-not-allowed"
+            : "text-white/60 hover:text-white hover:bg-white/10"
+        }"
       >
         &gt;
       </button>
@@ -127,9 +146,11 @@ function renderPaginationButtons(
         @click=${() => onPageChange(totalPages)}
         ?disabled=${currentPage >= totalPages}
         class="px-2 py-1 text-xs font-bold rounded-lg transition-all
-          ${currentPage >= totalPages
-          ? "text-white/20 cursor-not-allowed"
-          : "text-white/60 hover:text-white hover:bg-white/10"}"
+          ${
+          currentPage >= totalPages
+            ? "text-white/20 cursor-not-allowed"
+            : "text-white/60 hover:text-white hover:bg-white/10"
+        }"
       >
         &gt;&gt;
       </button>
@@ -323,9 +344,11 @@ export function renderMemberPagination(
             <button
               @click=${() => onPerPageChange(opt)}
               class="px-2 py-1 text-xs font-bold rounded-lg transition-all
-                ${membersPerPage === opt
-                ? "bg-malibu-blue/15 text-aquarius border border-malibu-blue/30"
-                : "text-white/40 hover:text-white/70 border border-transparent"}"
+                ${
+                membersPerPage === opt
+                  ? "bg-malibu-blue/15 text-aquarius border border-malibu-blue/30"
+                  : "text-white/40 hover:text-white/70 border border-transparent"
+              }"
             >
               ${opt}
             </button>
@@ -366,18 +389,22 @@ export function renderWLBarRow(
         aria-label="${wins} wins, ${losses} losses"
       >
         <div class="absolute inset-0 flex">
-          ${wins > 0
-            ? html`<div
-                class="bg-malibu-blue h-full"
-                style="width:${winPct}%"
-              ></div>`
-            : ""}
-          ${losses > 0
-            ? html`<div
-                class="bg-red-500 h-full"
-                style="width:${lossPct}%"
-              ></div>`
-            : ""}
+          ${
+            wins > 0
+              ? html`<div
+                  class="bg-malibu-blue h-full"
+                  style="width:${winPct}%"
+                ></div>`
+              : ""
+          }
+          ${
+            losses > 0
+              ? html`<div
+                  class="bg-red-500 h-full"
+                  style="width:${lossPct}%"
+                ></div>`
+              : ""
+          }
         </div>
         <div
           class="absolute inset-0 flex items-center justify-between px-1.5 text-[11px] font-bold text-white tabular-nums whitespace-nowrap pointer-events-none"
@@ -445,16 +472,20 @@ export function renderMemberRow(
   return html`
     <div
       class="flex flex-col py-2.5 px-3 rounded-xl border
-        ${isMe
-        ? "bg-malibu-blue/10 border-malibu-blue/20"
-        : "bg-white/5 border-white/10"}"
+        ${
+        isMe
+          ? "bg-malibu-blue/10 border-malibu-blue/20"
+          : "bg-white/5 border-white/10"
+      }"
     >
       <div class="flex items-center gap-3">
         <div
           class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0
-            ${isMe
-            ? "bg-malibu-blue/20 text-aquarius"
-            : "bg-white/10 text-white/50"}"
+            ${
+            isMe
+              ? "bg-malibu-blue/20 text-aquarius"
+              : "bg-white/10 text-white/50"
+          }"
         >
           ${renderRoleIcon(member.role)}
         </div>
@@ -534,4 +565,51 @@ export function formatBoostRemaining(
     hours,
     minutes: totalMinutes % 60,
   });
+}
+
+// Resolves the catalog's canonical `affiliateCode` matching `clanTag`
+// case-insensitively, or null when no cosmetic in the catalog uses that code
+// or when none of the clan's affiliate items are currently purchasable
+// (e.g. all off-market or all owned by the viewer).
+export function findClanAffiliateCode(
+  cosmetics: Cosmetics | null | undefined,
+  clanTag: string,
+  userMeResponse: UserMeResponse | false = false,
+): string | null {
+  if (!cosmetics) return null;
+  const trimmed = clanTag.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  const groups: Record<string, { affiliateCode?: string | null }>[] = [
+    cosmetics.patterns ?? {},
+    cosmetics.flags ?? {},
+    cosmetics.crowns ?? {},
+    cosmetics.skins ?? {},
+    ...Object.values(cosmetics.effects ?? {}),
+  ];
+  const candidateCodes = new Set<string>();
+  for (const group of groups) {
+    for (const item of Object.values(group)) {
+      if (
+        typeof item.affiliateCode === "string" &&
+        item.affiliateCode.toLowerCase() === lower
+      ) {
+        candidateCodes.add(item.affiliateCode);
+      }
+    }
+  }
+  for (const code of candidateCodes) {
+    const resolved = resolveCosmetics(cosmetics, userMeResponse, code);
+    const hasPurchasable = resolved.some(
+      (r) =>
+        r.relationship === "purchasable" &&
+        r.cosmetic !== null &&
+        "affiliateCode" in r.cosmetic &&
+        r.cosmetic.affiliateCode === code,
+    );
+    if (hasPurchasable) {
+      return code;
+    }
+  }
+  return null;
 }

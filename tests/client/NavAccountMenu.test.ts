@@ -152,6 +152,31 @@ describe("nav-account-menu", () => {
     expect(itemKeys()).toContain("subscription");
   });
 
+  it("offers the scenario editor only with its entitlement, and opens it", async () => {
+    fireUserMe(userMe());
+    await el.updateComplete;
+    await click(trigger());
+    expect(itemKeys()).not.toContain("scenario-editor");
+
+    fireUserMe({
+      user: { email: "player@example.com" },
+      player: { publicId: "p", scenarioEditor: false },
+    } as unknown as UserMeResponse);
+    await el.updateComplete;
+    expect(itemKeys()).not.toContain("scenario-editor");
+
+    fireUserMe({
+      user: { email: "player@example.com" },
+      player: { publicId: "p", scenarioEditor: true },
+    } as unknown as UserMeResponse);
+    await el.updateComplete;
+    expect(itemKeys()).toContain("scenario-editor");
+
+    await click(document.querySelector('[data-menu-item="scenario-editor"]')!);
+    expect(window.location.hash).toBe("#scenario-editor");
+    window.location.hash = "";
+  });
+
   it("copies the profile URL and toasts, and hides without a publicId", async () => {
     fireUserMe(userMe());
     await el.updateComplete;
@@ -183,7 +208,7 @@ describe("nav-account-menu", () => {
     }
   });
 
-  it("keeps the menu on CrazyGames, minus the log-out they own", async () => {
+  it("keeps the menu on CrazyGames, minus log-out and account settings", async () => {
     isOnCrazyGames.mockReturnValue(true);
     getUserProfile.mockResolvedValue({ username: "cg-player" });
     fireUserMe(userMe());
@@ -196,6 +221,8 @@ describe("nav-account-menu", () => {
     expect(itemKeys()).toContain("change-username");
     // …but signing out happens on CrazyGames, not through /auth/logout.
     expect(itemKeys()).not.toContain("log-out");
+    // Nor are their players asked for an email in account settings.
+    expect(itemKeys()).not.toContain("account-settings");
   });
 
   it("drops log-out on Steam, where the ticket signs the player back in", async () => {

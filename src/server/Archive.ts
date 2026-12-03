@@ -1,4 +1,4 @@
-import { GameID, ID } from "@openfront/engine-api/Schemas";
+import { GameID } from "@openfront/engine-api/Schemas";
 import { replacer } from "@openfront/shared/SharedUtil";
 import {
   GameRecord,
@@ -7,6 +7,7 @@ import {
 } from "@openfront/shared/WireSchemas";
 import z from "zod";
 import { registeredSite } from "./ClusterCheckin";
+import { deploymentLastActiveAt } from "./DeploymentActivity";
 import { logger } from "./Logger";
 import { ServerEnv } from "./ServerEnv";
 
@@ -20,8 +21,11 @@ const log = logger.child({ component: "Archive" });
 export const ARCHIVE_RETRY_DELAYS_MS = [10_000, 30_000, 60_000];
 
 // Per attempt, so an API that accepts the connection and then hangs doesn't
-// hold a retry for undici's 300 s default.
-export const ARCHIVE_TIMEOUT_MS = 15_000;
+// hold a retry for undici's 300 s default. Well above the API's slowest
+// ingest: a large public game takes longer than 15 s to save, and an attempt
+// abandoned mid-save leaves the game stored but its stats and XP unapplied,
+// with the retry answered 409 as if it had been archived.
+export const ARCHIVE_TIMEOUT_MS = 120_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -95,38 +99,6 @@ export async function archive(gameRecord: GameRecord) {
   }
 }
 
-export async function readGameRecord(
-  gameId: GameID,
-): Promise<GameRecord | null> {
-  try {
-    if (!ID.safeParse(gameId).success) {
-      log.error(`invalid game ID: ${gameId}`);
-      return null;
-    }
-    const url = `${ServerEnv.jwtIssuer()}/game/${gameId}`;
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": ServerEnv.apiKey(),
-      },
-    });
-    const record = await response.json();
-    if (!response.ok) {
-      log.error(`error reading game record: ${response.statusText}`, {
-        gameID: gameId,
-      });
-      return null;
-    }
-    return GameRecordSchema.parse(record);
-  } catch (error) {
-    log.error(`error reading game record: ${error}`, {
-      gameID: gameId,
-    });
-    return null;
-  }
-}
-
 export function finalizeGameRecord(
   clientRecord: PartialGameRecord,
 ): GameRecord {
@@ -136,5 +108,6 @@ export function finalizeGameRecord(
     subdomain: ServerEnv.subdomain(),
     domain: ServerEnv.domain(),
     site: registeredSite(),
+    lastActiveAt: deploymentLastActiveAt(clientRecord.info.lobbyCreatedAt),
   };
 }

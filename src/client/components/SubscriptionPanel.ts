@@ -1,6 +1,7 @@
 import {
   isGrantedSubscription,
   isSteamGrant,
+  renewalPushedBy,
   UserSubscription,
 } from "@openfront/shared/ApiSchemas";
 import { Subscription } from "@openfront/shared/CosmeticSchemas";
@@ -14,6 +15,7 @@ import {
 import { translateCosmetic } from "../Cosmetics";
 import { isDesktopShell } from "../DesktopShell";
 import { showInGameAlert, showInGameConfirm } from "../InGameModal";
+import { sellsOnlyThroughPlay } from "../Payments";
 import { STEAM_TIER_CHANGE_IN_APP } from "../SubscriptionPolicy";
 import { translateText } from "../Utils";
 import "./baseComponents/Button";
@@ -44,6 +46,13 @@ export class SubscriptionPanel extends LitElement {
   @property({ type: Boolean })
   steamLicence = false;
 
+  /**
+   * Set when the player holds a paid subscription and a grant at once: this
+   * panel is one of two, drawn as a compact tile. Null for the only panel.
+   */
+  @property({ type: String })
+  stacked: "paid" | "gift" | null = null;
+
   createRenderRoot() {
     return this;
   }
@@ -66,7 +75,7 @@ export class SubscriptionPanel extends LitElement {
     this.dispatchEvent(
       new CustomEvent("request-close", { bubbles: true, composed: true }),
     );
-    window.location.hash = "modal=store&tab=subscriptions";
+    window.location.hash = "modal=store&tab=subscriptions&from=subscription";
   };
 
   private handleCancel = async (): Promise<void> => {
@@ -179,14 +188,16 @@ export class SubscriptionPanel extends LitElement {
       : translated;
 
     return html`<span
-      class="${base} ${isActive
-        ? "bg-green-500/10 border-green-500/30 text-green-300"
-        : "bg-white/5 border-white/15 text-white/60"}"
+      class="${base} ${
+        isActive
+          ? "bg-green-500/10 border-green-500/30 text-green-300"
+          : "bg-white/5 border-white/15 text-white/60"
+      }"
     >
       <span
-        class="w-1.5 h-1.5 rounded-full ${isActive
-          ? "bg-green-400"
-          : "bg-white/40"}"
+        class="w-1.5 h-1.5 rounded-full ${
+          isActive ? "bg-green-400" : "bg-white/40"
+        }"
       ></span>
       ${label}
     </span>`;
@@ -211,6 +222,10 @@ export class SubscriptionPanel extends LitElement {
         false,
       );
     }
+    if (!this.sub.cancelAtPeriodEnd) {
+      const pushed = this.pushedLine(periodEnd);
+      if (pushed !== null) return this.renderDateLine(pushed, false);
+    }
     const dateKey = this.sub.cancelAtPeriodEnd
       ? "account_modal.sub_status_canceling_on"
       : "account_modal.sub_renews_on";
@@ -220,11 +235,31 @@ export class SubscriptionPanel extends LitElement {
     );
   }
 
+  private pushedLine(date: string): string | null {
+    // Every key passed as a literal so the en.json sync test can see them.
+    switch (renewalPushedBy(this.sub)) {
+      case "dlc":
+        return translateText("account_modal.sub_next_payment_pushed_dlc", {
+          date,
+        });
+      case "base":
+        return translateText("account_modal.sub_next_payment_pushed_base", {
+          date,
+        });
+      case "gift":
+        return translateText("account_modal.sub_next_payment_pushed_gift", {
+          date,
+        });
+      case null:
+        return null;
+    }
+  }
+
   private renderDateLine(text: string, windingDown: boolean): TemplateResult {
     return html`<div
-      class="flex items-center gap-2 text-sm ${windingDown
-        ? "text-amber-200/80"
-        : "text-white/50"}"
+      class="flex items-center gap-2 text-sm ${
+        windingDown ? "text-amber-200/80" : "text-white/50"
+      }"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -384,16 +419,18 @@ export class SubscriptionPanel extends LitElement {
     return html`
       <div class="flex flex-col gap-2">
         <div class="flex flex-wrap gap-2">
-          ${STEAM_TIER_CHANGE_IN_APP
-            ? html`<o-button
-                class="flex-1 min-w-[8rem]"
-                variant="primary"
-                width="block"
-                size="md"
-                translationKey="account_modal.change_tier"
-                @click=${this.handleChangeTier}
-              ></o-button>`
-            : nothing}
+          ${
+            STEAM_TIER_CHANGE_IN_APP
+              ? html`<o-button
+                  class="flex-1 min-w-[8rem]"
+                  variant="primary"
+                  width="block"
+                  size="md"
+                  translationKey="account_modal.change_tier"
+                  @click=${this.handleChangeTier}
+                ></o-button>`
+              : nothing
+          }
           ${manage}
         </div>
         ${note}
@@ -405,6 +442,16 @@ export class SubscriptionPanel extends LitElement {
         </button>
       </div>
     `;
+  }
+
+  /**
+   * The Android app shows the subscription and none of its billing controls,
+   * nor its price: each control buys, changes or manages it somewhere other
+   * than Google Play, and the app may point the player nowhere else to pay.
+   * A grant's note is not a control, so it stays.
+   */
+  private billingHidden(): boolean {
+    return !this.isGranted() && sellsOnlyThroughPlay();
   }
 
   private renderActions(tierName: string): TemplateResult {
@@ -430,15 +477,17 @@ export class SubscriptionPanel extends LitElement {
               tier: tierName,
             })}
           </p>
-          ${onDesktop
-            ? this.renderManageOnWeb()
-            : html`<o-button
-                variant="primary"
-                width="block"
-                size="md"
-                translationKey="store.manage_billing"
-                @click=${this.handleManage}
-              ></o-button>`}
+          ${
+            onDesktop
+              ? this.renderManageOnWeb()
+              : html`<o-button
+                  variant="primary"
+                  width="block"
+                  size="md"
+                  translationKey="store.manage_billing"
+                  @click=${this.handleManage}
+                ></o-button>`
+          }
         </div>
       `;
     }
@@ -466,16 +515,18 @@ export class SubscriptionPanel extends LitElement {
             translationKey="account_modal.change_tier"
             @click=${this.handleChangeTier}
           ></o-button>
-          ${onDesktop
-            ? nothing
-            : html`<o-button
-                class="flex-1 min-w-[8rem]"
-                variant="secondary"
-                width="block"
-                size="md"
-                translationKey="account_modal.manage_subscription"
-                @click=${this.handleManage}
-              ></o-button>`}
+          ${
+            onDesktop
+              ? nothing
+              : html`<o-button
+                  class="flex-1 min-w-[8rem]"
+                  variant="secondary"
+                  width="block"
+                  size="md"
+                  translationKey="account_modal.manage_subscription"
+                  @click=${this.handleManage}
+                ></o-button>`
+          }
         </div>
         ${onDesktop ? this.renderManageOnWeb() : nothing}
         <button
@@ -488,12 +539,85 @@ export class SubscriptionPanel extends LitElement {
     `;
   }
 
+  // Null when the paid row is not simply renewing: the ordinary period line
+  // then says why.
+  private paidSummary(tierName: string): string | null {
+    const date = this.periodEnd();
+    if (
+      date === null ||
+      this.sub.cancelAtPeriodEnd ||
+      UNENTITLED_STATUSES.has(this.sub.status) ||
+      renewalPushedBy(this.sub) !== null
+    )
+      return null;
+    const price = sellsOnlyThroughPlay()
+      ? undefined
+      : this.cosmetic?.product?.price;
+    return [
+      tierName,
+      translateText("account_modal.sub_next_payment", { date }),
+      ...(price
+        ? [translateText("account_modal.sub_price_monthly", { price })]
+        : []),
+    ].join(" · ");
+  }
+
+  private giftSummary(tierName: string): string {
+    const date = this.periodEnd();
+    const daily = this.cosmetic?.dailyHardCurrency ?? 0;
+    return [
+      isSteamGrant(this.sub)
+        ? translateText("account_modal.sub_gift_from_steam", {
+            tier: tierName,
+          })
+        : translateText("account_modal.sub_gift_free", { tier: tierName }),
+      ...(date ? [translateText("account_modal.sub_gift_ends", { date })] : []),
+      ...(daily > 0
+        ? [
+            translateText("account_modal.sub_gift_daily", {
+              amount: daily.toLocaleString(),
+            }),
+          ]
+        : []),
+    ].join(" · ");
+  }
+
+  // The paid tile keeps every control; the gift tile has none, since the
+  // paid subscription is what the player manages.
+  private renderStacked(tierName: string): TemplateResult {
+    const summary =
+      this.stacked === "paid"
+        ? this.paidSummary(tierName)
+        : this.giftSummary(tierName);
+    return html`
+      <div
+        class="rounded-xl border border-white/10 bg-gradient-to-br from-white/10 to-white/[0.02] p-5 flex flex-col gap-4"
+      >
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+          <div class="text-base font-bold text-white leading-snug min-w-0">
+            ${summary ?? tierName}
+          </div>
+          ${this.renderStatusPill()}
+        </div>
+        ${summary === null ? this.renderPeriodLine(tierName) : nothing}
+        ${
+          this.stacked === "paid" && !this.billingHidden()
+            ? html`<div class="border-t border-white/10 pt-4">
+                ${this.renderActions(tierName)}
+              </div>`
+            : nothing
+        }
+      </div>
+    `;
+  }
+
   render() {
     const { sub, cosmetic } = this;
     const tierName = translateCosmetic(
       "subscriptions",
       cosmetic?.name ?? sub.tier,
     );
+    if (this.stacked !== null) return this.renderStacked(tierName);
     return html`
       <div class="flex flex-col gap-4">
         <div
@@ -504,39 +628,48 @@ export class SubscriptionPanel extends LitElement {
               <div class="text-xl font-bold text-white leading-tight">
                 ${tierName}
               </div>
-              ${cosmetic?.product?.price
-                ? html`<div class="text-sm text-white/50">
-                    ${translateText("account_modal.sub_price_monthly", {
-                      price: cosmetic.product.price,
-                    })}
-                  </div>`
-                : ""}
+              ${
+                cosmetic?.product?.price && !sellsOnlyThroughPlay()
+                  ? html`<div class="text-sm text-white/50">
+                      ${translateText("account_modal.sub_price_monthly", {
+                        price: cosmetic.product.price,
+                      })}
+                    </div>`
+                  : ""
+              }
             </div>
             ${this.renderStatusPill()}
           </div>
 
-          ${cosmetic?.description
-            ? html`<p class="text-sm text-white/70 leading-relaxed">
-                ${cosmetic.description}
-              </p>`
-            : ""}
-          ${cosmetic
-            ? html`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                ${this.renderPerk(
-                  cosmetic.hardCurrencySignupBonus,
-                  "cosmetics.per_month",
-                )}
-                ${this.renderPerk(
-                  cosmetic.dailyHardCurrency,
-                  "cosmetics.per_day",
-                )}
-              </div>`
-            : ""}
+          ${
+            cosmetic?.description
+              ? html`<p class="text-sm text-white/70 leading-relaxed">
+                  ${cosmetic.description}
+                </p>`
+              : ""
+          }
+          ${
+            cosmetic
+              ? html`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  ${this.renderPerk(
+                    cosmetic.hardCurrencySignupBonus,
+                    "cosmetics.per_month",
+                  )}
+                  ${this.renderPerk(
+                    cosmetic.dailyHardCurrency,
+                    "cosmetics.per_day",
+                  )}
+                </div>`
+              : ""
+          }
           ${this.renderPeriodLine(tierName)}
-
-          <div class="border-t border-white/10 pt-4">
-            ${this.renderActions(tierName)}
-          </div>
+          ${
+            this.billingHidden()
+              ? nothing
+              : html`<div class="border-t border-white/10 pt-4">
+                  ${this.renderActions(tierName)}
+                </div>`
+          }
         </div>
       </div>
     `;

@@ -1,7 +1,7 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
+import { isDesktopShell } from "../DesktopShell";
 import { gamePortal } from "../GamePortal";
-import { steamSDK } from "../SteamSDK";
 import { translateText } from "../Utils";
 
 const STEAM_APP_ID = "3560670";
@@ -29,7 +29,7 @@ const WIDGET_MIN_WIDTH = 501;
  *
  * See https://partner.steamgames.com/doc/marketing/utm_analytics
  */
-export function steamWidgetUrl(campaign: string): string {
+function steamWidgetUrl(campaign: string): string {
   return steamUrl(`widget/${STEAM_APP_ID}/`, "widget", campaign);
 }
 
@@ -71,7 +71,8 @@ export class SteamWishlist extends LitElement {
 
   @state() private containerWidth = WIDGET_WIDTH;
 
-  @query(".steam-wishlist-frame") private frame?: HTMLElement;
+  // null, not undefined, while nothing is rendered (Lit's @query).
+  @query(".steam-wishlist-frame") private frame!: HTMLElement | null;
 
   private resizeObserver?: ResizeObserver;
 
@@ -86,7 +87,7 @@ export class SteamWishlist extends LitElement {
   }
 
   protected updated() {
-    if (this.frame === undefined) {
+    if (this.frame === null) {
       // Hidden on Steam and Poki — nothing rendered to measure.
       this.resizeObserver?.disconnect();
       this.resizeObserver = undefined;
@@ -107,8 +108,10 @@ export class SteamWishlist extends LitElement {
   // (index.html), and an iframe whose color scheme differs from its
   // document's gets an opaque white backdrop, a white strip under the card.
   render() {
-    // Poki doesn't allow promoting other platforms.
-    if (steamSDK.isOnSteam() || gamePortal.name() === "poki") return nothing;
+    // Poki doesn't allow promoting other platforms, and neither app shell
+    // shows it: the Steam app has nothing to wishlist, and the Android app
+    // must not send the player to another store.
+    if (isDesktopShell() || gamePortal.name() === "poki") return nothing;
 
     const frameWidth = Math.min(
       WIDGET_WIDTH,
@@ -121,20 +124,22 @@ export class SteamWishlist extends LitElement {
         class="steam-wishlist-frame w-full mx-auto overflow-hidden"
         style="max-width: ${WIDGET_WIDTH}px; height: ${WIDGET_HEIGHT * scale}px"
       >
-        ${this.active
-          ? html`
-              <iframe
-                class="block border-0 origin-top-left"
-                width=${frameWidth}
-                height=${WIDGET_HEIGHT}
-                style="transform: scale(${scale}); color-scheme: light"
-                src=${steamWidgetUrl(this.campaign)}
-                title=${translateText("steam_wishlist.buy_on_steam")}
-                loading="lazy"
-                scrolling="no"
-              ></iframe>
-            `
-          : nothing}
+        ${
+          this.active
+            ? html`
+                <iframe
+                  class="block border-0 origin-top-left"
+                  width=${frameWidth}
+                  height=${WIDGET_HEIGHT}
+                  style="transform: scale(${scale}); color-scheme: light"
+                  src=${steamWidgetUrl(this.campaign)}
+                  title=${translateText("steam_wishlist.buy_on_steam")}
+                  loading="lazy"
+                  scrolling="no"
+                ></iframe>
+              `
+            : nothing
+        }
       </div>
     `;
   }

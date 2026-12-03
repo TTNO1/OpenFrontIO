@@ -28,6 +28,26 @@ function resetUserSettingsState() {
   statics.playerId = null;
 }
 
+describe("UserSettings random name style", () => {
+  beforeEach(resetUserSettingsState);
+
+  it("defaults to Anon, including for an unknown stored style", () => {
+    expect(new UserSettings().randomNameStyle()).toBe("anon");
+    resetUserSettingsState();
+    localStorage.setItem("settings.randomNameStyle", "unknown");
+    expect(new UserSettings().randomNameStyle()).toBe("anon");
+  });
+
+  it("persists both choices across settings instances", () => {
+    const settings = new UserSettings();
+    for (const style of ["tribe", "anon"] as const) {
+      settings.setRandomNameStyle(style);
+      expect(new UserSettings().randomNameStyle()).toBe(style);
+      expect(localStorage.getItem("settings.randomNameStyle")).toBe(style);
+    }
+  });
+});
+
 describe("UserSettings effect selection", () => {
   beforeEach(resetUserSettingsState);
 
@@ -194,20 +214,38 @@ describe("UserSettings cosmetic loadouts", () => {
     expect(s.getLoadouts()).toHaveLength(MAX_LOADOUTS);
   });
 
-  it("mirrors later equip changes into the active slot", () => {
+  it("equip changes change the look only, never the active slot", () => {
     const s = new UserSettings();
-    s.addLoadout();
+    s.addLoadout(); // 01: nothing equipped, active
+    s.setSelectedPatternName("pattern:stripes:red");
     s.setSelectedCrownName("owned_crown");
-    expect(s.getLoadout("01")?.crown).toBe("owned_crown");
     s.setFlag("flag:owned_flag");
     s.setSelectedEffectName("transportShipTrail", "spectrum");
     expect(s.getLoadout("01")).toMatchObject({
-      crown: "owned_crown",
-      flag: "flag:owned_flag",
-      effects: { transportShipTrail: "spectrum" },
+      pattern: null,
+      crown: null,
+      flag: null,
+      effects: {},
     });
+    expect(s.getActiveLoadout()).toBe("01");
+    // Saving is an explicit step.
+    s.saveLoadout("01");
     s.clearFlag(true);
-    expect(s.getLoadout("01")?.flag).toBeNull();
+    expect(s.getLoadout("01")?.flag).toBe("flag:owned_flag");
+  });
+
+  it("keeps an unsaved look across a reload, and the slot as it was saved", () => {
+    const s = new UserSettings();
+    s.addLoadout();
+    s.setSelectedCrownName("owned_crown");
+    // A reload starts from storage, not the in-memory cache.
+    (
+      UserSettings as unknown as { cache: Map<string, string | null> }
+    ).cache.clear();
+    const reloaded = new UserSettings();
+    expect(reloaded.getSelectedCrownName()).toBe("owned_crown");
+    expect(reloaded.getActiveLoadout()).toBe("01");
+    expect(reloaded.getLoadout("01")?.crown).toBeNull();
   });
 
   it("leaves saved slots alone when none is active", () => {
@@ -223,8 +261,6 @@ describe("UserSettings cosmetic loadouts", () => {
     const s = new UserSettings();
     equipSample(s);
     s.addLoadout(); // 01 holds the sample
-    // Step off 01 first: while it is active it mirrors the undressing below.
-    s.setActiveLoadout(null);
     s.unequipAll();
     s.addLoadout(); // 02 holds nothing
 
@@ -234,7 +270,7 @@ describe("UserSettings cosmetic loadouts", () => {
     expect(s.getFlag()).toBe("flag:owned_flag");
     expect(s.getSelectedCrownName()).toBe("owned_crown");
     expect(s.getSelectedEffects()).toEqual({ transportShipTrail: "spectrum" });
-    // 02 was active while 01 was applied; it must not have absorbed the change.
+    // 02 was active while 01 was applied; it must not have taken the change.
     expect(s.getLoadout("02")).toMatchObject({ crown: null, flag: null });
 
     expect(s.applyLoadout("02")).toBe(true);
@@ -277,7 +313,7 @@ describe("UserSettings cosmetic loadouts", () => {
     expect(s.getLoadout("01")?.crown).toBeNull();
   });
 
-  it("unequipAll clears every slot and empties the active loadout with it", () => {
+  it("unequipAll clears every slot and leaves the active loadout as saved", () => {
     const s = new UserSettings();
     equipSample(s);
     s.addLoadout();
@@ -287,10 +323,10 @@ describe("UserSettings cosmetic loadouts", () => {
     expect(s.getSelectedCrownName()).toBeNull();
     expect(s.getSelectedEffects()).toEqual({});
     expect(s.getLoadout("01")).toMatchObject({
-      pattern: null,
-      flag: null,
-      crown: null,
-      effects: {},
+      pattern: "pattern:stripes:red",
+      flag: "flag:owned_flag",
+      crown: "owned_crown",
+      effects: { transportShipTrail: "spectrum" },
     });
   });
 
@@ -358,9 +394,8 @@ describe("UserSettings stats columns", () => {
   beforeEach(resetUserSettingsState);
 
   it("returns defaults when nothing is stored", () => {
-    // The player table opens with the clan tag shown; a team has no tag.
+    // The clan column is opt-in, so both tables open with the same stats.
     expect(new UserSettings().statsColumns("player")).toEqual([
-      "clan",
       "tiles",
       "gold",
       "maxtroops",
@@ -398,7 +433,6 @@ describe("UserSettings stats columns", () => {
   it("falls back to defaults on corrupt JSON", () => {
     localStorage.setItem(PLAYER_STATS_COLUMNS_KEY, "not json");
     expect(new UserSettings().statsColumns("player")).toEqual([
-      "clan",
       "tiles",
       "gold",
       "maxtroops",
@@ -408,7 +442,6 @@ describe("UserSettings stats columns", () => {
   it("falls back to defaults when no valid ids remain", () => {
     localStorage.setItem(PLAYER_STATS_COLUMNS_KEY, JSON.stringify(["bogus"]));
     expect(new UserSettings().statsColumns("player")).toEqual([
-      "clan",
       "tiles",
       "gold",
       "maxtroops",
@@ -594,9 +627,11 @@ describe("getDefaultKeybinds", () => {
     const keybinds = getDefaultKeybinds(false);
     expect(keybinds.boxSelectWarships).toBe("ShiftLeft");
     expect(keybinds.resetGfx).toBe("KeyR");
+    expect(keybinds.performanceOverlay).toBe("Shift+KeyD");
     expect(keybinds.selectAllWarships).toBe("KeyX");
     expect(keybinds.emojiMenu).toBe("KeyF");
     expect(keybinds.quickChat).toBe("KeyR");
+    expect(keybinds.playerPanel).toBe("KeyI");
     expect(keybinds.targetPlayer).toBe("KeyN");
     expect(keybinds.buildMenuModifier).toBe("ControlLeft");
     expect(keybinds.moveUpArrow).toBe("ArrowUp");
@@ -620,6 +655,14 @@ describe("getDefaultKeybinds", () => {
         }
       }
     }
+    const keybinds = getDefaultKeybinds(false);
+    expect(keybinds.buildScrollModifier).toBe("AltLeft");
+    expect(keybinds.emojiMenuModifier).toBe("AltLeft");
+    // Note: this is related to user_setting.graphics_refresh_modifier, not the actual alt key.
+    expect(keybinds.altKey).toBe("AltLeft");
+    const sharedModifierPair = ["buildScrollModifier", "altKey"] as const;
+    expect(keysMayBeShared(...sharedModifierPair, "AltRight")).toBe(true);
+    expect(keysMayBeShared(...sharedModifierPair, "ShiftRight")).toBe(false);
   });
 
   it("handles Mac-specific modifier keys correctly", () => {
@@ -647,12 +690,12 @@ describe("UserSettings audio volumes", () => {
 describe("UserSettings replay viewer", () => {
   beforeEach(resetUserSettingsState);
 
-  it("is off by default, and remembers being turned on", () => {
-    expect(new UserSettings().replayViewer()).toBe(false);
-    new UserSettings().setReplayViewer(true);
+  it("is on by default, and remembers being turned off", () => {
     expect(new UserSettings().replayViewer()).toBe(true);
     new UserSettings().setReplayViewer(false);
     expect(new UserSettings().replayViewer()).toBe(false);
+    new UserSettings().setReplayViewer(true);
+    expect(new UserSettings().replayViewer()).toBe(true);
   });
 });
 
@@ -751,5 +794,38 @@ describe("UserSettings keybinds with new defaults", () => {
     expect(new UserSettings().keybinds(false).emojiMenuModifier).toBe(
       "AltLeft",
     );
+  });
+});
+
+describe("UserSettings anonymize toggle and privacy options", () => {
+  beforeEach(resetUserSettingsState);
+
+  it("defaults anonymizeToggle to false, cosmetics mode to disable, and hideClanTagInTeams to false", () => {
+    const s = new UserSettings();
+    expect(s.anonymizeToggle()).toBe(false);
+    expect(s.anonymizeCosmeticsMode()).toBe("disable");
+    expect(s.anonymizeHideClanTagInTeams()).toBe(false);
+  });
+
+  it("persists anonymizeToggle, cosmeticsMode (with fallback on unknown), and hideClanTagInTeams", () => {
+    const s = new UserSettings();
+    s.setAnonymizeToggle(true);
+    expect(new UserSettings().anonymizeToggle()).toBe(true);
+
+    for (const mode of [
+      "unchanged",
+      "disable",
+      "random_cosmetics",
+      "random_loadouts",
+    ] as const) {
+      s.setAnonymizeCosmeticsMode(mode);
+      expect(new UserSettings().anonymizeCosmeticsMode()).toBe(mode);
+    }
+    resetUserSettingsState();
+    localStorage.setItem("settings.anonymizeCosmeticsMode", "bogus");
+    expect(new UserSettings().anonymizeCosmeticsMode()).toBe("disable");
+
+    s.setAnonymizeHideClanTagInTeams(true);
+    expect(new UserSettings().anonymizeHideClanTagInTeams()).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { ClientID } from "@openfront/engine-api/Schemas";
+import { ClientID, Intent } from "@openfront/engine-api/Schemas";
 import { CloseCode, CloseReason } from "@openfront/shared/CloseCodes";
 import {
   ClientMessage,
@@ -11,7 +11,6 @@ import { z } from "zod";
 import { Client } from "./Client";
 import { ClientMsgRateLimiter } from "./ClientMsgRateLimiter";
 import { MatchGatekeeper, noopMatchGatekeeper } from "./Gatekeeper";
-import { MatchTelemetryRecorder } from "./MatchTelemetryRecorder";
 
 export const KICK_REASON_TOO_MUCH_DATA = "kick_reason.too_much_data";
 export const KICK_REASON_INVALID_MESSAGE = "kick_reason.invalid_message";
@@ -21,11 +20,19 @@ export const KICK_REASON_INVALID_MESSAGE = "kick_reason.invalid_message";
 // is one player's word against another's. Ping and rejoin remain connection
 // housekeeping.
 const SPECTATOR_BLOCKED_MESSAGES = new Set([
-  "intent",
   "winner",
   "live_stats",
   "hash",
   "report",
+]);
+
+// Lobby and moderation intents a spectating host or admin may still issue;
+// IntentAuthorization downstream enforces host/admin permissions.
+const SPECTATOR_ALLOWED_INTENTS = new Set<Intent["type"]>([
+  "update_game_config",
+  "toggle_game_start_timer",
+  "kick_player",
+  "set_lobby_scenario",
 ]);
 
 // What the ingress needs from the game it feeds.
@@ -48,7 +55,6 @@ export interface SocketIngressView {
 export class SocketIngress {
   constructor(
     private readonly log: Logger,
-    private readonly telemetry: MatchTelemetryRecorder,
     private readonly view: SocketIngressView,
     private readonly rateLimiter: Pick<
       ClientMsgRateLimiter,
@@ -102,7 +108,7 @@ export class SocketIngress {
     // Decode and validate in two steps (instead of one parseBytes) so a
     // message that is structurally sound but fails validation — the
     // signature of a buggy or cheating client — can still be attributed
-    // to its intent in telemetry, exactly like the JSON path did.
+    // to its intent for the gatekeeper, exactly like the JSON path did.
     let raw: ClientMessage;
     try {
       // A Buffer is a Uint8Array and zbin honours its byteOffset.
@@ -120,15 +126,6 @@ export class SocketIngress {
     if (!parsed.success) {
       const reasonDetail = z.prettifyError(parsed.error);
       if (raw.type === "intent") {
-        this.telemetry.intentObserved(
-          client,
-          raw.intent,
-          typeof raw.intent?.type === "string" ? raw.intent.type : null,
-          "rejected",
-          this.view.serverTick(),
-          KICK_REASON_INVALID_MESSAGE,
-          reasonDetail,
-        );
         this.gatekeeper.intentObserved({
           client,
           intent: raw.intent,
@@ -155,14 +152,6 @@ export class SocketIngress {
     );
     if (rateResult === "kick") {
       if (clientMsg.type === "intent") {
-        this.telemetry.intentObserved(
-          client,
-          { ...clientMsg.intent, clientID: client.clientID },
-          clientMsg.intent.type,
-          "rejected",
-          this.view.serverTick(),
-          KICK_REASON_TOO_MUCH_DATA,
-        );
         this.gatekeeper.intentObserved({
           client,
           intent: { ...clientMsg.intent, clientID: client.clientID },
@@ -181,14 +170,6 @@ export class SocketIngress {
     }
     if (rateResult === "limit") {
       if (clientMsg.type === "intent") {
-        this.telemetry.intentObserved(
-          client,
-          { ...clientMsg.intent, clientID: client.clientID },
-          clientMsg.intent.type,
-          "rejected",
-          this.view.serverTick(),
-          "limit",
-        );
         this.gatekeeper.intentObserved({
           client,
           intent: { ...clientMsg.intent, clientID: client.clientID },
@@ -198,7 +179,7 @@ export class SocketIngress {
           reasonCode: "limit",
         });
       }
-      // Rejected intents are already counted via telemetry.intentObserved
+      // Rejected intents are already reported via gatekeeper.intentObserved
       // above; a misbehaving client can produce thousands of these a
       // minute, so this is debug-only rather than warn.
       this.log.debug(`Client message rate limit exceeded, dropping`, {
@@ -209,8 +190,14 @@ export class SocketIngress {
     }
     // A spectator is not in the simulation, so none of what it sends can be
     // game state. Without this, claiming to spectate is a way past the lobby
-    // cap and into the intent stream.
-    if (client.spectator && SPECTATOR_BLOCKED_MESSAGES.has(clientMsg.type)) {
+    // cap and into the intent stream. Lobby/moderation intents in
+    // SPECTATOR_ALLOWED_INTENTS pass through to IntentAuthorization.
+    if (
+      client.spectator &&
+      (SPECTATOR_BLOCKED_MESSAGES.has(clientMsg.type) ||
+        (clientMsg.type === "intent" &&
+          !SPECTATOR_ALLOWED_INTENTS.has(clientMsg.intent.type)))
+    ) {
       // Debug-only: a spectator probing blocked types produces one line per
       // message, which dominates warn volume at scale.
       this.log.debug(`dropping ${clientMsg.type} from spectator`, {

@@ -46,7 +46,7 @@ export interface BuildItemDisplay {
   countable?: boolean;
 }
 
-export const buildTable: BuildItemDisplay[][] = [
+const buildTable: BuildItemDisplay[][] = [
   [
     {
       unitType: UnitType.AtomBomb,
@@ -160,7 +160,7 @@ export class BuildMenu extends LitElement implements Controller {
 
   tick() {
     if (!this._hidden) {
-      this.refresh();
+      void this.refresh();
     }
   }
 
@@ -181,8 +181,8 @@ export class BuildMenu extends LitElement implements Controller {
       display: flex;
       flex-direction: column;
       align-items: center;
-      max-width: 95vw;
-      max-height: 95vh;
+      max-width: calc(95vw / var(--hud-zoom, 1));
+      max-height: calc(95vh / var(--hud-zoom, 1));
       overflow-y: auto;
     }
     .build-description {
@@ -284,8 +284,8 @@ export class BuildMenu extends LitElement implements Controller {
     @media (max-width: 768px) {
       .build-menu {
         padding: 10px;
-        max-height: 80vh;
-        width: 80vw;
+        max-height: calc(80vh / var(--hud-zoom, 1));
+        width: calc(80vw / var(--hud-zoom, 1));
       }
       .build-button {
         width: 140px;
@@ -316,7 +316,7 @@ export class BuildMenu extends LitElement implements Controller {
     @media (max-width: 480px) {
       .build-menu {
         padding: 8px;
-        max-height: 70vh;
+        max-height: calc(70vh / var(--hud-zoom, 1));
       }
       .build-button {
         width: calc(50% - 6px);
@@ -361,6 +361,7 @@ export class BuildMenu extends LitElement implements Controller {
       return false;
     }
     const unit = this.playerBuildables.find((u) => u.type === item.unitType);
+    if (this.uiState.preventStacking) return !!unit && unit.canBuild !== false;
     return unit ? unit.canBuild !== false || unit.canUpgrade !== false : false;
   }
 
@@ -383,14 +384,14 @@ export class BuildMenu extends LitElement implements Controller {
   }
 
   public sendBuildOrUpgrade(buildableUnit: BuildableUnit, tile: TileRef): void {
-    if (buildableUnit.canUpgrade !== false) {
+    if (buildableUnit.canUpgrade !== false && !this.uiState.preventStacking) {
       this.eventBus.emit(
         new SendUpgradeStructureIntentEvent(
           buildableUnit.canUpgrade,
           buildableUnit.type,
         ),
       );
-    } else if (buildableUnit.canBuild) {
+    } else if (buildableUnit.canBuild !== false) {
       const rocketDirectionUp =
         buildableUnit.type === UnitType.AtomBomb ||
         buildableUnit.type === UnitType.HydrogenBomb
@@ -419,18 +420,18 @@ export class BuildMenu extends LitElement implements Controller {
                 if (buildableUnit === undefined) {
                   return html``;
                 }
-                const enabled =
-                  buildableUnit.canBuild !== false ||
-                  buildableUnit.canUpgrade !== false;
+                const enabled = this.canBuildOrUpgrade(item);
                 return html`
                   <button
                     class="build-button"
                     @click=${() =>
                       this.sendBuildOrUpgrade(buildableUnit, this.clickedTile)}
                     ?disabled=${!enabled}
-                    title=${!enabled
-                      ? translateText("build_menu.not_enough_money")
-                      : ""}
+                    title=${
+                      !enabled
+                        ? translateText("build_menu.not_enough_money")
+                        : ""
+                    }
                   >
                     <img
                       src=${item.icon}
@@ -442,8 +443,9 @@ export class BuildMenu extends LitElement implements Controller {
                       ${item.key && translateText(item.key)}
                     </span>
                     <span class="build-description"
-                      >${item.description &&
-                      translateText(item.description)}</span
+                      >${
+                        item.description && translateText(item.description)
+                      }</span
                     >
                     <span class="build-cost" translate="no">
                       ${renderNumber(
@@ -457,11 +459,13 @@ export class BuildMenu extends LitElement implements Controller {
                         class="align-middle"
                       />
                     </span>
-                    ${item.countable
-                      ? html`<div class="build-count-chip">
-                          <span class="build-count">${this.count(item)}</span>
-                        </div>`
-                      : ""}
+                    ${
+                      item.countable
+                        ? html`<div class="build-count-chip">
+                            <span class="build-count">${this.count(item)}</span>
+                          </div>`
+                        : ""
+                    }
                   </button>
                 `;
               })}
@@ -480,20 +484,25 @@ export class BuildMenu extends LitElement implements Controller {
   showMenu(clickedTile: TileRef) {
     this.clickedTile = clickedTile;
     this._hidden = false;
-    this.refresh();
+    void this.refresh();
   }
 
   private refresh() {
-    this.game
+    const refresh = this.game
       .myPlayer()
       ?.buildables(this.clickedTile, BuildMenus.types)
       .then((buildables) => {
         this.playerBuildables = buildables;
         this.requestUpdate();
+      })
+      .catch((error) => {
+        // Retain the last successful snapshot, including newer overlapping replies.
+        console.warn("Failed to refresh build menu", error);
       });
 
     // remove disabled buildings from the buildtable
     this.filteredBuildTable = this.getBuildableUnits();
+    return refresh;
   }
 
   private getBuildableUnits(): BuildItemDisplay[][] {

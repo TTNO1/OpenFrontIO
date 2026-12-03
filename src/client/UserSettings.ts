@@ -2,6 +2,11 @@ import { Emoji, flattenedEmojiTable } from "@openfront/engine-api/Schemas";
 import { Cosmetics } from "@openfront/shared/CosmeticSchemas";
 import { PlayerPattern } from "@openfront/shared/WireSchemas";
 import {
+  LOBBY_PRESETS_KEY,
+  LobbyPreset,
+  parseLobbyPresetsJson,
+} from "./LobbyPresets";
+import {
   GraphicsOverrides,
   GraphicsOverridesSchema,
   GraphicsPresets,
@@ -16,11 +21,14 @@ import {
 // DesktopShell.ts imports nothing, so this cannot introduce an import cycle
 // (verified with madge: 58 cycles before and after, none involving it).
 import { isDesktopShell } from "./DesktopShell";
+import type { RandomNameStyle } from "./PlayerName";
 
 export function getDefaultKeybinds(isMac: boolean): Record<string, string> {
   return {
     toggleView: "Space",
+    preventStacking: "KeyH",
     coordinateGrid: "KeyM",
+    performanceOverlay: "Shift+KeyD",
     buildCity: "Digit1",
     buildFactory: "Digit2",
     buildPort: "Digit3",
@@ -39,8 +47,11 @@ export function getDefaultKeybinds(isMac: boolean): Record<string, string> {
     requestAlliance: "KeyK",
     breakAlliance: "KeyL",
     targetPlayer: "KeyN",
+    donateTroops: "KeyJ",
+    donateGold: "KeyO",
     emojiMenu: "KeyF",
     quickChat: "KeyR",
+    playerPanel: "KeyI",
     swapDirection: "KeyU",
     zoomOut: "KeyQ",
     zoomIn: "KeyE",
@@ -58,6 +69,7 @@ export function getDefaultKeybinds(isMac: boolean): Record<string, string> {
     moveDownArrow: "ArrowDown",
     moveRightArrow: "ArrowRight",
     buildMenuModifier: isMac ? "MetaLeft" : "ControlLeft",
+    buildScrollModifier: "AltLeft",
     emojiMenuModifier: "AltLeft",
     boxSelectWarships: "ShiftLeft",
     shiftKey: "ShiftLeft",
@@ -72,14 +84,22 @@ export function getDefaultKeybinds(isMac: boolean): Record<string, string> {
 
 // Actions that may share a key. Reset graphics only fires with its modifier
 // (altKey) held, and quick chat only without one.
-const SHARED_KEY_ACTIONS: ReadonlyArray<readonly [string, string]> = [
+const SHARED_KEY_ACTIONS: ReadonlyArray<readonly [string, string, string?]> = [
   ["quickChat", "resetGfx"],
+  // Allow only the intended physical modifier pairs to share a key.
+  ["buildScrollModifier", "emojiMenuModifier", "Alt"],
+  ["altKey", "emojiMenuModifier", "Alt"],
+  ["buildScrollModifier", "altKey", "Alt"],
+  ["boxSelectWarships", "shiftKey", "Shift"],
 ];
 
 /** Whether actions `a` and `b` may be bound to the same key. */
-export function keysMayBeShared(a: string, b: string): boolean {
+export function keysMayBeShared(a: string, b: string, key?: string): boolean {
   return SHARED_KEY_ACTIONS.some(
-    ([x, y]) => (a === x && b === y) || (a === y && b === x),
+    ([x, y, keyPrefix]) =>
+      ((a === x && b === y) || (a === y && b === x)) &&
+      (!keyPrefix ||
+        [`${keyPrefix}Left`, `${keyPrefix}Right`].includes(key ?? "")),
   );
 }
 
@@ -198,23 +218,52 @@ const AUDIO_LEGACY_KEY: Partial<Record<AudioCategory, string>> = {
  * `"pattern:<name>[:<palette>]"` or `"skin:<name>"` — patterns and skins are
  * mutually exclusive, so they share one slot.
  */
+/** A flag key in its current form: a bare country code ("us"), as saved
+ * before the country: prefix, becomes "country:us". */
+export function normalizedFlagKey(flag: string): string {
+  return flag.startsWith("flag:") || flag.startsWith("country:")
+    ? flag
+    : `country:${flag}`;
+}
+
 export const PATTERN_KEY = "territoryPattern";
 export const FLAG_KEY = "flag";
 export const CROWN_KEY = "crown";
-export const COLOR_KEY = "settings.territoryColor";
 export const PERFORMANCE_OVERLAY_KEY = "settings.performanceOverlay";
+// Kept out of the graphics overrides so picking a preset doesn't turn it back on.
+export const MAP_LAYERS_KEY = "settings.mapLayers";
 export const KEYBINDS_KEY = "settings.keybinds";
 export const GRAPHICS_KEY = "settings.graphics";
 export const GRAPHICS_PRESETS_KEY = "settings.graphicsPresets";
 export const EFFECTS_KEY = "settings.effects";
 /** Saved cosmetic loadouts — see {@link CosmeticLoadout}. */
 export const LOADOUTS_KEY = "settings.cosmeticLoadouts";
-/** The loadout slot equip changes are written back into, if any. */
+/** The loadout last applied or saved; equips never write into it. */
 export const ACTIVE_LOADOUT_KEY = "settings.activeLoadout";
 // Keep the existing storage key so the rename does not reset saved columns.
 export const PLAYER_STATS_COLUMNS_KEY = "settings.leaderboardColumns";
 export const TEAM_STATS_COLUMNS_KEY = "settings.teamStatsColumns";
 export const FAVORITE_EMOJIS_KEY = "settings.favoriteEmojis";
+// Players in the Steam app can turn off the sale banners (account settings).
+export const HIDE_SALE_BANNERS_KEY = "settings.hideSaleBanners";
+export const ANONYMIZE_TOGGLE_KEY = "settings.anonymizeToggle";
+export const ANONYMIZE_COSMETICS_MODE_KEY = "settings.anonymizeCosmeticsMode";
+export const ANONYMIZE_HIDE_CLAN_TAG_IN_TEAMS_KEY =
+  "settings.anonymizeHideClanTagInTeams";
+export const RANDOM_NAME_STYLE_KEY = "settings.randomNameStyle";
+
+export type AnonymizeCosmeticsMode =
+  | "unchanged"
+  | "disable"
+  | "random_cosmetics"
+  | "random_loadouts";
+
+const VALID_ANONYMIZE_COSMETICS_MODES: readonly AnonymizeCosmeticsMode[] = [
+  "unchanged",
+  "disable",
+  "random_cosmetics",
+  "random_loadouts",
+];
 const STATS_COLUMNS_KEYS: Record<StatsTableKind, string> = {
   player: PLAYER_STATS_COLUMNS_KEY,
   team: TEAM_STATS_COLUMNS_KEY,
@@ -253,7 +302,7 @@ export interface CosmeticLoadout {
 export const MAX_LOADOUTS = 10;
 
 /** Slots are numbered rather than named: "01", "02", … */
-export function loadoutSlotName(slot: number): string {
+function loadoutSlotName(slot: number): string {
   return slot.toString().padStart(2, "0");
 }
 
@@ -290,8 +339,6 @@ export class UserSettings {
   private static cache = new Map<string, string | null>();
   /** publicId of the logged-in player, or null when logged out. */
   private static playerId: string | null = null;
-  /** Set while applyLoadout writes, to stop the mirror writing back. */
-  private static applyingLoadout = false;
 
   /**
    * Sets which player's cosmetic selections are active. Called with the
@@ -321,6 +368,11 @@ export class UserSettings {
     for (const key of PER_PLAYER_KEYS) {
       settings.emitChange(key, settings.getCached(key));
     }
+  }
+
+  /** publicId of the logged-in player, or null when logged out. */
+  static currentPlayerId(): string | null {
+    return UserSettings.playerId;
   }
 
   private storageKey(key: string): string {
@@ -419,8 +471,35 @@ export class UserSettings {
     this.setFloat("settings.hudOpacity", value);
   }
 
+  /** The chosen HUD size, or null for automatic (see HudScale.ts). */
+  hudScale(): number | null {
+    const value = parseFloat(this.getString("settings.hudScale", "auto"));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+
+  setHudScale(value: number | null) {
+    this.setString("settings.hudScale", value === null ? "auto" : `${value}`);
+  }
+
   performanceOverlay() {
     return this.getBool(PERFORMANCE_OVERLAY_KEY, false);
+  }
+
+  /**
+   * Whether the player turned store promotions off: the sale banners and,
+   * since, the end-of-game buy box (Promotions.ts). The key keeps its old name
+   * so existing choices carry over.
+   */
+  hideSaleBanners(): boolean {
+    return this.getBool(HIDE_SALE_BANNERS_KEY, false);
+  }
+
+  setHideSaleBanners(hidden: boolean): void {
+    this.setBool(HIDE_SALE_BANNERS_KEY, hidden);
+  }
+
+  mapLayers() {
+    return this.getBool(MAP_LAYERS_KEY, true);
   }
 
   alertFrame() {
@@ -429,6 +508,43 @@ export class UserSettings {
 
   anonymousNames() {
     return this.getBool("settings.anonymousNames", false);
+  }
+
+  randomNameStyle(): RandomNameStyle {
+    return this.getCached(RANDOM_NAME_STYLE_KEY) === "tribe" ? "tribe" : "anon";
+  }
+
+  setRandomNameStyle(style: RandomNameStyle): void {
+    this.setCached(RANDOM_NAME_STYLE_KEY, style);
+  }
+
+  anonymizeToggle(): boolean {
+    return this.getBool(ANONYMIZE_TOGGLE_KEY, false);
+  }
+
+  setAnonymizeToggle(value: boolean): void {
+    this.setBool(ANONYMIZE_TOGGLE_KEY, value);
+  }
+
+  anonymizeCosmeticsMode(): AnonymizeCosmeticsMode {
+    const raw = this.getCached(ANONYMIZE_COSMETICS_MODE_KEY);
+    return VALID_ANONYMIZE_COSMETICS_MODES.includes(
+      raw as AnonymizeCosmeticsMode,
+    )
+      ? (raw as AnonymizeCosmeticsMode)
+      : "disable";
+  }
+
+  setAnonymizeCosmeticsMode(mode: AnonymizeCosmeticsMode): void {
+    this.setCached(ANONYMIZE_COSMETICS_MODE_KEY, mode);
+  }
+
+  anonymizeHideClanTagInTeams(): boolean {
+    return this.getBool(ANONYMIZE_HIDE_CLAN_TAG_IN_TEAMS_KEY, false);
+  }
+
+  setAnonymizeHideClanTagInTeams(value: boolean): void {
+    this.setBool(ANONYMIZE_HIDE_CLAN_TAG_IN_TEAMS_KEY, value);
   }
 
   lobbyIdVisibility() {
@@ -445,10 +561,10 @@ export class UserSettings {
 
   /**
    * "Watch replay" opens the new replay viewer instead of the classic
-   * replay. Opt-in while the viewer is rolled out.
+   * replay. Enabled by default.
    */
   replayViewer() {
-    return this.getBool("settings.replayViewer", false);
+    return this.getBool("settings.replayViewer", true);
   }
 
   setReplayViewer(value: boolean) {
@@ -463,6 +579,16 @@ export class UserSettings {
     this.setBool("settings.steamBuildSeen", true);
   }
 
+  /** The one-time "turn off store promotions?" prompt (Promotions.ts) has
+   * been shown on this device. */
+  promotionsPromptSeen() {
+    return this.getBool("settings.promotionsPromptSeen", false);
+  }
+
+  markPromotionsPromptSeen() {
+    this.setBool("settings.promotionsPromptSeen", true);
+  }
+
   steamLobbyLinks(): "ask" | "steam" | "browser" {
     const value = this.getString("settings.steamLobbyLinks", "ask");
     return value === "steam" || value === "browser" ? value : "ask";
@@ -474,6 +600,16 @@ export class UserSettings {
 
   leftClickOpensMenu() {
     return this.getBool("settings.leftClickOpensMenu", false);
+  }
+
+  // Flash the tab title/icon when the game is starting or a spawn is still to be
+  // picked while the tab is in the background. On by default.
+  tabAttention() {
+    return this.getBool("settings.tabAttention", true);
+  }
+
+  toggleTabAttention() {
+    this.setBool("settings.tabAttention", !this.tabAttention());
   }
 
   goToPlayer() {
@@ -504,6 +640,20 @@ export class UserSettings {
     this.setBool("settings.snapBuildPreview", !this.snapBuildPreview());
   }
 
+  /**
+   * Returns whether pressing a build hotkey cycles the build multiplier.
+   */
+  buildMultiplierCycle() {
+    return this.getBool("settings.buildMultiplierCycle", true);
+  }
+
+  /**
+   * Toggles whether pressing a build hotkey cycles the build multiplier.
+   */
+  toggleBuildMultiplierCycle() {
+    this.setBool("settings.buildMultiplierCycle", !this.buildMultiplierCycle());
+  }
+
   toggleLeftClickOpenMenu() {
     this.setBool("settings.leftClickOpensMenu", !this.leftClickOpensMenu());
   }
@@ -512,13 +662,18 @@ export class UserSettings {
     this.setBool("settings.emojis", !this.emojis());
   }
 
-  // Performance overlay specifically needs a direct setter for Shift-D
+  // The performance overlay's close button needs a direct setter to persist
+  // visibility.
   setPerformanceOverlay(value: boolean) {
     this.setBool(PERFORMANCE_OVERLAY_KEY, value);
   }
 
   togglePerformanceOverlay() {
     this.setBool(PERFORMANCE_OVERLAY_KEY, !this.performanceOverlay());
+  }
+
+  toggleMapLayers() {
+    this.setBool(MAP_LAYERS_KEY, !this.mapLayers());
   }
 
   toggleAlertFrame() {
@@ -628,7 +783,6 @@ export class UserSettings {
     } else {
       this.setCached(PATTERN_KEY, value);
     }
-    this.syncActiveLoadout();
   }
 
   /** Returns the bare skin name (no `skin:` prefix), or null if a pattern (or nothing) is selected. */
@@ -656,15 +810,14 @@ export class UserSettings {
     } else {
       this.setCached(CROWN_KEY, name);
     }
-    this.syncActiveLoadout();
   }
 
   getFlag(): string | null {
     let flag = this.getCached(FLAG_KEY);
     if (!flag) return null;
     // Migrate bare country codes to country: prefix
-    if (!flag.startsWith("flag:") && !flag.startsWith("country:")) {
-      flag = `country:${flag}`;
+    if (normalizedFlagKey(flag) !== flag) {
+      flag = normalizedFlagKey(flag);
       // Silent migration: don't emit change event for FlagInput
       this.setCached(FLAG_KEY, flag, false);
     }
@@ -676,13 +829,11 @@ export class UserSettings {
       this.clearFlag(true);
     } else {
       this.setCached(FLAG_KEY, flag);
-      this.syncActiveLoadout();
     }
   }
 
   clearFlag(emitChange: boolean = false): void {
     this.removeCached(FLAG_KEY, emitChange);
-    this.syncActiveLoadout();
   }
 
   /**
@@ -718,7 +869,6 @@ export class UserSettings {
   setSelectedEffects(effects: Record<string, string>): void {
     if (Object.keys(effects).length === 0) this.removeCached(EFFECTS_KEY);
     else this.setString(EFFECTS_KEY, JSON.stringify(effects));
-    this.syncActiveLoadout();
   }
 
   /**
@@ -807,23 +957,20 @@ export class UserSettings {
   applyLoadout(name: string): boolean {
     const loadout = this.getLoadout(name);
     if (loadout === null) return false;
-    // The writes below would otherwise each mirror straight back into the
-    // loadout being read from.
-    UserSettings.applyingLoadout = true;
-    try {
-      this.setSelectedPatternName(loadout.pattern ?? undefined);
-      if (loadout.flag === null) this.clearFlag(true);
-      else this.setFlag(loadout.flag);
-      this.setSelectedCrownName(loadout.crown ?? undefined);
-      this.setSelectedEffects(loadout.effects);
-    } finally {
-      UserSettings.applyingLoadout = false;
-    }
+    this.setSelectedPatternName(loadout.pattern ?? undefined);
+    if (loadout.flag === null) this.clearFlag(true);
+    else this.setFlag(loadout.flag);
+    this.setSelectedCrownName(loadout.crown ?? undefined);
+    this.setSelectedEffects(loadout.effects);
     this.setActiveLoadout(name);
     return true;
   }
 
-  /** The loadout equip changes are mirrored into, or null when none is. */
+  /**
+   * The loadout last applied or saved, or null when none is. Equipping
+   * changes the look only: the loadout keeps what it was saved with until
+   * saveLoadout (Update) writes the look into it.
+   */
   getActiveLoadout(): string | null {
     const name = this.getCached(ACTIVE_LOADOUT_KEY);
     if (name === null) return null;
@@ -834,18 +981,6 @@ export class UserSettings {
   setActiveLoadout(name: string | null): void {
     if (name === null) this.removeCached(ACTIVE_LOADOUT_KEY);
     else this.setCached(ACTIVE_LOADOUT_KEY, name);
-  }
-
-  /**
-   * Mirrors the equipped cosmetics into the active loadout, so the slot always
-   * shows what's being worn. A no-op when no slot is active, or while a
-   * loadout is being applied.
-   */
-  private syncActiveLoadout(): void {
-    if (UserSettings.applyingLoadout) return;
-    const active = this.getActiveLoadout();
-    if (active === null) return;
-    this.saveLoadout(active);
   }
 
   /** Clears every equip slot. Saved loadouts are left alone. */
@@ -1140,6 +1275,56 @@ export class UserSettings {
   // preset UI — used to run the legacy-overrides migration exactly once.
   hasGraphicsPresets(): boolean {
     return this.getString(GRAPHICS_PRESETS_KEY, "") !== "";
+  }
+
+  /**
+   * Retrieves and parses the player's saved lobby configuration presets directly from storage.
+   * Returns an empty array if storage access fails, key is unset, or validation fails.
+   */
+  getLobbyPresets(): LobbyPreset[] {
+    try {
+      const storageKey = this.storageKey(LOBBY_PRESETS_KEY);
+      const raw = localStorage.getItem(storageKey);
+      UserSettings.cache.set(storageKey, raw);
+      return parseLobbyPresetsJson(raw);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Retrieves the raw stored JSON array of lobby presets, without schema validation.
+   * Preserves unknown fields and entries that fail current validation.
+   * Returns an empty array if storage access fails, key is unset, or the stored JSON is not an array.
+   */
+  getRawLobbyPresets(): unknown[] {
+    try {
+      const storageKey = this.storageKey(LOBBY_PRESETS_KEY);
+      const raw = localStorage.getItem(storageKey);
+      UserSettings.cache.set(storageKey, raw);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Persists the given array of lobby presets to storage. Clears the key if empty.
+   * Returns true on successful write, or false if storage access fails.
+   */
+  setLobbyPresets(presets: readonly unknown[]): boolean {
+    try {
+      if (presets.length === 0) {
+        this.removeCached(LOBBY_PRESETS_KEY);
+      } else {
+        this.setString(LOBBY_PRESETS_KEY, JSON.stringify(presets));
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // In case localStorage was manually edited to be invalid, return an empty object

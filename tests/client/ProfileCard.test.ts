@@ -4,6 +4,11 @@ vi.mock("../../src/client/Utils", () => ({
   translateText: (key: string, params?: Record<string, string | number>) =>
     params ? `${key}:${JSON.stringify(params)}` : key,
 }));
+// The card and badge components take translateText from Translate.ts.
+vi.mock("../../src/client/Translate", () => ({
+  translateText: (key: string, params?: Record<string, string | number>) =>
+    params ? `${key}:${JSON.stringify(params)}` : key,
+}));
 
 import {
   PLAYED_OPEN_KEYS_KEPT,
@@ -52,15 +57,72 @@ describe("<profile-card>", () => {
       card.querySelector("[data-xp-bar]")!.getAttribute("aria-valuenow"),
     ).toBe("62");
     expect(text("[data-profile-xp]")).toContain(
-      'progression.xp_progress:{"current":"1,490","next":"2,410"}',
+      `progression.xp_progress:{"current":"${(1490).toLocaleString()}","next":"${(2410).toLocaleString()}"}`,
     );
-    expect(text("[data-profile-lifetime]")).toContain("212,400");
+    expect(text("[data-profile-lifetime]")).toContain(
+      (212400).toLocaleString(),
+    );
+  });
+
+  it("shows the FFA rating on the full card", async () => {
+    const ffaRating = {
+      kind: "rated",
+      rating: 1612.6,
+      uncertainty: 84.7,
+      tier: "Gold I",
+    } as const;
+    await render({ progress: PRESTIGE_3, ffaRating });
+    const summary = card.querySelector("ffa-rating-summary");
+    expect(summary).not.toBeNull();
+    expect((summary as unknown as { rating: unknown }).rating).toEqual(
+      ffaRating,
+    );
+  });
+
+  it("shows no FFA rating without one", async () => {
+    await render({ progress: PRESTIGE_3 });
+    expect(card.querySelector("[data-ffa-rating-summary]")).toBeNull();
+    expect(card.textContent).not.toContain("ffa_rating.title");
+  });
+
+  it("keeps the compact card free of the rating", async () => {
+    await render({
+      variant: "compact",
+      progress: PRESTIGE_3,
+      ffaRating: {
+        kind: "rated",
+        rating: 1612.6,
+        uncertainty: 84.7,
+        tier: "Gold I",
+      },
+    });
+    expect(card.querySelector("ffa-rating-summary")).toBeNull();
   });
 
   it("never repeats the games and wins the stats below it show", async () => {
     await render({ username: "Iamlewis", progress: PRESTIGE_3 });
     expect(card.textContent).not.toContain("player_stats_tree.stats_played");
     expect(card.textContent).not.toContain("player_stats_tree.stats_victories");
+  });
+
+  it("shows an unverified username's suffix as #4545, not .4545", async () => {
+    await render({ username: "Rikardo66.4545", progress: PRESTIGE_3 });
+    const name = card.querySelector("[data-profile-name]")!;
+    expect(name.textContent).toContain("Rikardo66");
+    expect(name.textContent).toContain("#4545");
+    expect(name.textContent).not.toContain(".4545");
+    expect(name.getAttribute("title")).toBe("Rikardo66#4545");
+  });
+
+  it("keeps leading zeros in the suffix, and leaves a verified name bare", async () => {
+    await render({ username: "Ninja.0042", progress: PRESTIGE_3 });
+    expect(text("[data-profile-name]")).toContain("#0042");
+    card.remove();
+    await render({ username: "Ninja", progress: PRESTIGE_3 });
+    expect(text("[data-profile-name]")).not.toContain("#");
+    expect(
+      card.querySelector("[data-profile-name]")!.getAttribute("title"),
+    ).toBe("Ninja");
   });
 
   it("is one row on the account page, without the lifetime XP", async () => {

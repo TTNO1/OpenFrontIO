@@ -101,6 +101,9 @@ describe("boot sequencing against a real <username-input>", () => {
       storeClaimPrompt: () => {},
       updateSteamGrant: () => {},
       markNoticeSeen: () => {},
+      markMessageSeen: () => {},
+      markPromotionsPromptSeen: () => {},
+      setHidePromotions: () => {},
       now: () => Date.now(),
     };
     const player = userMe.player;
@@ -118,6 +121,14 @@ describe("boot sequencing against a real <username-input>", () => {
       rewardCount: (player.rewards ?? []).length,
       claimPromptDue: true,
       claimStringsReady: true,
+      reportThanksDue: false,
+      reportThanksStringsReady: true,
+      promotionsPromptDue: false,
+      promotionsPromptStringsReady: true,
+      giftEndingDue: false,
+      giftEndingStringsReady: true,
+      renewalPushedDue: false,
+      renewalPushedStringsReady: true,
     });
     await runBootInterrupt(
       interrupt,

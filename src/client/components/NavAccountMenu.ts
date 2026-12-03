@@ -23,10 +23,13 @@ import {
   PROVISIONAL_PROGRESS_CHANGED,
   provisionalProgress,
 } from "../ProvisionalProgress";
+import {
+  canUseScenarioEditor,
+  scenarioEditorHash,
+} from "../scenario/ScenarioEditorRoute";
 import { steamSDK } from "../SteamSDK";
 import { playerProfileUrl } from "../utilities/PlayerProfileUrl";
 import { copyToClipboard, showToast, translateText } from "../Utils";
-import "./LevelBadge";
 import { levelBadgeLabel } from "./LevelBadge";
 import { xpBar, xpProgressText } from "./XpBar";
 
@@ -372,7 +375,10 @@ export class NavAccountMenu extends LitElement {
       return [
         {
           key: "sign-in",
-          labelKey: "main.sign_in",
+          labelKey:
+            gamePortal.name() === "viverse"
+              ? "account_modal.sign_in_viverse"
+              : "main.sign_in",
           icon: iconUser,
           onSelect: () => this.signIn(),
         },
@@ -403,28 +409,45 @@ export class NavAccountMenu extends LitElement {
       });
     }
 
-    items.push(
-      {
-        key: "view-account",
-        labelKey: "nav_account_menu.view_account",
-        icon: iconUser,
-        onSelect: () => {
-          window.showPage?.("page-account");
-        },
+    items.push({
+      key: "view-account",
+      labelKey: "nav_account_menu.view_account",
+      icon: iconUser,
+      onSelect: () => {
+        window.showPage?.("page-account");
       },
-      {
+    });
+
+    // Not on portals: the settings ask for the player's email (marketing
+    // consent, binding an email), which a portal's players shouldn't be
+    // asked for.
+    if (!gamePortal.isOnGamePortal()) {
+      items.push({
         key: "account-settings",
         labelKey: "nav_account_menu.account_settings",
         icon: iconGear,
         onSelect: () => this.openModal("account-settings"),
-      },
-      {
-        key: "change-username",
-        labelKey: "nav_account_menu.change_username",
-        icon: iconTag,
-        onSelect: () => this.openModal("change-username"),
-      },
-    );
+      });
+    }
+
+    items.push({
+      key: "change-username",
+      labelKey: "nav_account_menu.change_username",
+      icon: iconTag,
+      onSelect: () => this.openModal("change-username"),
+    });
+
+    // Only for the accounts the API lets create scenarios; it checks again.
+    if (canUseScenarioEditor(this.userMeResponse)) {
+      items.push({
+        key: "scenario-editor",
+        labelKey: "nav_account_menu.scenario_editor",
+        icon: iconMap,
+        onSelect: () => {
+          window.location.hash = scenarioEditorHash(null);
+        },
+      });
+    }
 
     if (subscribed) {
       items.push({
@@ -500,9 +523,11 @@ export class NavAccountMenu extends LitElement {
   render(): TemplateResult {
     return html`
       <div class="relative" data-account-nav>
-        ${this.variant === "mobile"
-          ? this.renderMobileTrigger()
-          : this.renderDesktopTrigger()}
+        ${
+          this.variant === "mobile"
+            ? this.renderMobileTrigger()
+            : this.renderDesktopTrigger()
+        }
       </div>
     `;
   }
@@ -529,9 +554,11 @@ export class NavAccountMenu extends LitElement {
               role="menuitem"
               data-menu-item=${item.key}
               @click=${() => this.selectItem(item)}
-              class="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-medium normal-case tracking-normal cursor-pointer transition-colors ${item.danger
-                ? "text-red-400 hover:bg-red-500/10 border-t border-white/10"
-                : "text-white/80 hover:bg-white/10 hover:text-white"}"
+              class="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-medium normal-case tracking-normal cursor-pointer transition-colors ${
+                item.danger
+                  ? "text-red-400 hover:bg-red-500/10 border-t border-white/10"
+                  : "text-white/80 hover:bg-white/10 hover:text-white"
+              }"
             >
               <span class="w-4 h-4 shrink-0">${item.icon}</span>
               <span class="min-w-0 break-words"
@@ -580,9 +607,9 @@ export class NavAccountMenu extends LitElement {
   private renderChevron(): TemplateResult {
     return html`
       <svg
-        class="w-3 h-3 shrink-0 transition-transform ${this.menuOpen
-          ? "rotate-180"
-          : ""}"
+        class="w-3 h-3 shrink-0 transition-transform ${
+          this.menuOpen ? "rotate-180" : ""
+        }"
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 24 24"
         fill="none"
@@ -645,38 +672,40 @@ export class NavAccountMenu extends LitElement {
     // corner, anchored 6px out so it grows away from the avatar, not over it.
     const mobile = variant === "mobile";
     return html`
-      ${this.levelPop
-        ? html`<style>
-            @keyframes nav-level-pop {
-              0% {
-                transform: scale(1);
+      ${
+        this.levelPop
+          ? html`<style>
+              @keyframes nav-level-pop {
+                0% {
+                  transform: scale(1);
+                }
+                35% {
+                  transform: scale(1.55);
+                  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.9));
+                }
+                100% {
+                  transform: scale(1);
+                }
               }
-              35% {
-                transform: scale(1.55);
-                filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.9));
-              }
-              100% {
-                transform: scale(1);
-              }
-            }
-            .nav-level-pop level-badge {
-              display: block;
-              animation: nav-level-pop ${NAV_LEVEL_POP_MS}ms
-                cubic-bezier(0.2, 0.9, 0.3, 1.3);
-            }
-            @media (prefers-reduced-motion: reduce) {
               .nav-level-pop level-badge {
-                animation: none;
+                display: block;
+                animation: nav-level-pop ${NAV_LEVEL_POP_MS}ms
+                  cubic-bezier(0.2, 0.9, 0.3, 1.3);
               }
-            }
-          </style>`
-        : nothing}
+              @media (prefers-reduced-motion: reduce) {
+                .nav-level-pop level-badge {
+                  animation: none;
+                }
+              }
+            </style>`
+          : nothing
+      }
       <span
         data-account-level
         ?data-provisional=${this.provisional}
-        class="${mobile
-          ? "absolute -top-1.5 -left-1.5 z-10"
-          : "flex items-center"} ${this.levelPop ? "nav-level-pop" : ""}"
+        class="${
+          mobile ? "absolute -top-1.5 -left-1.5 z-10" : "flex items-center"
+        } ${this.levelPop ? "nav-level-pop" : ""}"
         title=${title}
       >
         <level-badge
@@ -703,9 +732,11 @@ export class NavAccountMenu extends LitElement {
     return html`
       <span
         data-account-xp-bar
-        class="pointer-events-none absolute ${variant === "mobile"
-          ? "-bottom-1.5 left-0 right-0"
-          : "bottom-0 left-0 right-0"}"
+        class="pointer-events-none absolute ${
+          variant === "mobile"
+            ? "-bottom-1.5 left-0 right-0"
+            : "bottom-0 left-0 right-0"
+        }"
         aria-hidden="true"
       >
         ${xpBar(percent, {
@@ -806,9 +837,11 @@ export class NavAccountMenu extends LitElement {
              NavAccountButton and must not be re-created. -->
         <span
           data-account-identity
-          class="relative flex items-center gap-2 ${this.shownProgress !== null
-            ? "pb-1.5 [&_[data-account-avatar]]:h-7 [&_[data-account-avatar]]:w-7"
-            : ""}"
+          class="relative flex items-center gap-2 ${
+            this.shownProgress !== null
+              ? "pb-1.5 [&_[data-account-avatar]]:h-7 [&_[data-account-avatar]]:w-7"
+              : ""
+          }"
         >
           ${this.renderLevel("desktop")}
           ${this.renderIdentityIcons({
@@ -926,6 +959,22 @@ const iconTag = html`<svg
     d="M20.59 13.41 13.42 20.6a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"
   />
   <line x1="7" y1="7" x2="7.01" y2="7" />
+</svg>`;
+
+const iconMap = html`<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="w-full h-full"
+  aria-hidden="true"
+>
+  <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+  <line x1="9" y1="3" x2="9" y2="18" />
+  <line x1="15" y1="6" x2="15" y2="21" />
 </svg>`;
 
 const iconCard = html`<svg

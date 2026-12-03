@@ -26,10 +26,14 @@ export interface GameMap {
   setWater(ref: TileRef): void;
   /** Bumped every time a land tile turns to water; lets callers cache anything derived from water components. */
   waterVersion(): number;
+  /** Bumped by every terrain write, whatever it changes. */
+  terrainVersion(): number;
   setShorelineBit(ref: TileRef): void;
   clearShorelineBit(ref: TileRef): void;
   setOcean(ref: TileRef): void;
   setMagnitude(ref: TileRef, value: number): void;
+  /** Writes the whole terrain byte (the scenario editor's terrain edits). */
+  setTerrainByte(ref: TileRef, value: number): void;
   // State getters and setters (mutable)
   ownerID(ref: TileRef): number;
   hasOwner(ref: TileRef): boolean;

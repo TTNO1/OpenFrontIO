@@ -1,12 +1,11 @@
 import {
+  CustomGameMap,
+  GameMapSize,
   GameMode,
   GameType,
   HumansVsNations,
-  PlayerInfo,
-  PlayerType,
   RankedType,
 } from "@openfront/engine-api/game/GameTypes";
-import { maps } from "@openfront/engine-api/game/Maps.gen";
 import {
   AllPlayersStats,
   ClientID,
@@ -14,17 +13,14 @@ import {
   GameConfigPatch,
   GameID,
   Intent,
+  LobbyScenario,
+  ScenarioStart,
   StampedIntent,
-  TeamCountConfig,
   Tribe,
   Turn,
   Winner,
 } from "@openfront/engine-api/Schemas";
-import {
-  adjustForTeams,
-  assignTeamsLobbyPreview,
-  resolveTeamsList,
-} from "@openfront/engine-lib/game/TeamAssignment";
+import { adjustForTeams } from "@openfront/engine-lib/game/TeamAssignment";
 import { isAdminRole } from "@openfront/shared/ApiSchemas";
 import { CloseCode, CloseReason } from "@openfront/shared/CloseCodes";
 import { GameEnv } from "@openfront/shared/configuration/Env";
@@ -58,12 +54,21 @@ import {
   encodeServerMessage,
 } from "@openfront/shared/ZbinWire";
 import { ZbContext } from "@openfront/zbin";
-import { createHash, randomBytes } from "crypto";
+import { createHash, randomBytes, randomInt } from "crypto";
 import ipAnonymize from "ip-anonymize";
 import { Logger } from "winston";
 import WebSocket from "ws";
 import { z } from "zod";
 import { archive, finalizeGameRecord } from "./Archive";
+import {
+  clanOverflowApplies,
+  countSeated,
+  isClanOverflowBlocked,
+  projectedSeatedCount,
+  reconcileClanOverflow,
+  SeatEntry,
+  wouldNewcomerOverflow,
+} from "./ClanOverflow";
 import { Client } from "./Client";
 import { applyGameConfigPatch, hostCheatsEnabled } from "./ConfigPatch";
 import { LiveStatsVote, voteKey, WinnerVote } from "./Consensus";
@@ -76,9 +81,16 @@ import {
   IntentOutcome,
 } from "./IntentAuthorization";
 import { ListingState } from "./ListingState";
-import { friendsLookup, NameVisibility } from "./NameVisibility";
+import { BOOST_HOLD_MS } from "./LobbyBoost";
+import { nationCountForConfig, resolveTeamIndices } from "./LobbyTeams";
+import {
+  friendsLookup,
+  NameVisibility,
+  withoutPublicId,
+} from "./NameVisibility";
 import { poolTargetFor } from "./PoolRouting";
 import { Roster } from "./Roster";
+import { SeatOrderGrace } from "./SeatOrderGrace";
 import { ServerEnv } from "./ServerEnv";
 import { SocketIngress } from "./SocketIngress";
 import {
@@ -227,6 +239,7 @@ export class GameServer {
   // Who joined, who is connected, and the per-account reconnect, admission
   // and kick flags (see Roster.ts). The join policy stays here.
   private readonly clients = new Roster();
+  private readonly seatOrderGrace = new SeatOrderGrace();
   // The lobby -> prestart -> started progression. `ended` is orthogonal to
   // it: a lobby can end without ever starting (host left, match cancelled),
   // and a started game is still a started game once it has ended — end()
@@ -246,9 +259,10 @@ export class GameServer {
 
   // Note: This can be undefined if accessed before the game starts.
   private gameStartInfo!: WireGameStartInfo;
-  // Wire-only copy of gameStartInfo sent to clients. Identical to
-  // gameStartInfo unless disableClanTags is set, in which case clan tags
-  // are stripped from players. Archive uses the original gameStartInfo.
+  // Wire-only copy of gameStartInfo sent to clients. Strips friends everywhere,
+  // strips clan tags for disableClanTags/anonymizeNames or per-player anonymize
+  // rules, and strips card/card.publicId for anonymized players. Archive uses
+  // the original gameStartInfo.
   private wireGameStartInfo!: WireGameStartInfo;
 
   // clientID dictionary for the binary wire, seeded from gameStartInfo.players
@@ -276,6 +290,13 @@ export class GameServer {
   // This private lobby's presence in the public lobby browser (see
   // ListingState.ts).
   private readonly listing = new ListingState();
+
+  // The scenario this private lobby starts from (set_lobby_scenario), and
+  // the map and cap it had before, which clearing the scenario restores.
+  private scenario?: {
+    lobby: LobbyScenario;
+    previous: Pick<GameConfig, "gameMap" | "gameMapSize" | "maxPlayers">;
+  };
 
   // A pool member other than the entry is never listed, so it has no listing
   // deadline of its own and takes the entry's; otherwise nothing starts it.
@@ -306,10 +327,28 @@ export class GameServer {
   private creatorPersistentID?: string;
   private startsAt?: number;
   private publicGameType?: PublicGameType;
+  // Scheduled public lobbies only: when a player paid to boost the lobby to
+  // the front of its queue, and who (shown to the lobby).
+  private boostedAt?: number;
+  private boostedBy?: ClientID;
+  // The player whose boost charge is in flight, or ended without a known
+  // outcome. The client id is taken up front: the payer may disconnect
+  // before the charge returns.
+  private boostReservation?: {
+    persistentId: string;
+    clientID?: ClientID;
+    inFlight: boolean;
+    // Set when the charge ended without a known outcome: until then only
+    // this player may boost.
+    heldUntil?: number;
+  };
   // Matchmade team split from the matchmaking assignment: publicIds per
   // team. At start each client is stamped with its team's index.
   private matchmakingTeams?: string[][];
   private matchmakingClanTags?: string[];
+  // Team indices resolved at start() for non-matchmade Team games; kept
+  // separate from matchmakingTeams so lobby views never reveal teams early.
+  private startTeamIndices?: Map<ClientID, number>;
   private readonly deps: GameServerDeps;
   // Who may see whose real identity (anonymizeNames / pinned teams / admin
   // clan-tag reveal); shapes the per-viewer lobby roster and start message.
@@ -331,7 +370,7 @@ export class GameServer {
       gameID: opts.id,
       config: () => this.gameConfig,
       clients: () => this.clients.all(),
-      teamIndex: (c) => this.matchmakingTeamIndex(c),
+      teamIndex: (c) => this.teamIndex(c),
     });
     this.log = opts.log.child({ gameID: opts.id });
     this.ingress = new SocketIngress(
@@ -358,10 +397,73 @@ export class GameServer {
   }
 
   public updateGameConfig(gameConfig: GameConfigPatch): void {
-    applyGameConfigPatch(this.gameConfig, gameConfig);
+    applyGameConfigPatch(this.gameConfig, this.withinScenario(gameConfig));
+    if (!this.ended && !this.hasStarted()) {
+      this.reconcileClanOverflow();
+    }
     // A lowered cap (the admin bot can set one) may already be met; without
     // this the lobby would wait for the next join to notice it is full.
     this.markFullIfAutoStarting();
+  }
+
+  // While a scenario is set, it decides the map and the teams, and the lobby
+  // seats exactly its nations. The host's client sends its whole config on
+  // every change, so those keys are dropped rather than the patch refused.
+  private withinScenario(patch: GameConfigPatch): GameConfigPatch {
+    if (this.scenario === undefined) return patch;
+    // applyGameConfigPatch leaves an undefined key alone.
+    return {
+      ...patch,
+      gameMap: undefined,
+      gameMapSize: undefined,
+      gameMode: undefined,
+      playerTeams: undefined,
+      maxPlayers: undefined,
+    };
+  }
+
+  private setScenario(
+    client: Client | undefined,
+    scenario: LobbyScenario,
+  ): IntentOutcome {
+    if (client?.scenarioEditor !== true) {
+      return {
+        status: 403,
+        error: "hosting a scenario needs the scenario editor",
+      };
+    }
+    // Every player takes a nation, so a lobby can't hold more players.
+    if (this.playerCount() > scenario.nations.length) {
+      return { status: 409, error: "more players than scenario nations" };
+    }
+    // The scenario's nations are the sides; lobby teams don't apply.
+    if (this.gameConfig.gameMode === GameMode.Team) {
+      return { status: 409, error: "a scenario lobby can't be a team game" };
+    }
+    this.scenario = {
+      lobby: scenario,
+      // Switching scenarios keeps what the lobby had before the first.
+      previous: this.scenario?.previous ?? {
+        gameMap: this.gameConfig.gameMap,
+        gameMapSize: this.gameConfig.gameMapSize,
+        maxPlayers: this.gameConfig.maxPlayers,
+      },
+    };
+    // The map comes from the bundle, which every bundle has at Normal size.
+    this.gameConfig.gameMap = CustomGameMap;
+    this.gameConfig.gameMapSize = GameMapSize.Normal;
+    this.gameConfig.maxPlayers = scenario.nations.length;
+    return { status: 200 };
+  }
+
+  private clearScenario(): void {
+    if (this.scenario === undefined) return;
+    Object.assign(this.gameConfig, this.scenario.previous);
+    this.scenario = undefined;
+  }
+
+  public hasScenario(): boolean {
+    return this.scenario !== undefined;
   }
 
   // Filling up starts host-less games (public, matchmade, admin bot) and
@@ -463,6 +565,25 @@ export class GameServer {
           );
         }
         return finish({ status: 200 });
+      }
+
+      // Lobby state, never a turn: the engine has no execution for it.
+      case "set_lobby_scenario": {
+        let outcome: IntentOutcome;
+        if (stamped.scenario === null) {
+          this.clearScenario();
+          outcome = { status: 200 };
+        } else {
+          outcome = this.setScenario(
+            this.clients.get(actor.clientID),
+            stamped.scenario,
+          );
+        }
+        if (outcome.status === 200 && !this.ended && !this.hasStarted()) {
+          this.reconcileClanOverflow();
+          this.markFullIfAutoStarting();
+        }
+        return finish(outcome);
       }
 
       case "toggle_pause": {
@@ -614,6 +735,24 @@ export class GameServer {
         return "started";
       }
       client.spectator = true;
+      client.spectatorReason = "voluntary";
+    }
+
+    const now = Date.now();
+    // A clan-overflow spectator's client still has lobbyConfig.spectator = false,
+    // so a refresh/blip sends spectator:false. Re-admit them as a clan_overflow
+    // spectator before the maxPlayers check (including during prestart) so a full
+    // lobby doesn't reject them, without reopening seat assignment.
+    const restoredOverflowSpectator =
+      this.seatOrderGrace.shouldRestoreOverflowSpectator(
+        client.persistentID,
+        client.spectator,
+        this.stage === "started",
+        now,
+      );
+    if (restoredOverflowSpectator) {
+      client.spectator = true;
+      client.spectatorReason = "clan_overflow";
     }
 
     // Spectators take no slot: they never spawn, so a full lobby is still
@@ -697,15 +836,35 @@ export class GameServer {
       }
     }
 
-    // Client connection accepted. Added before the first
-    // markClientDisconnected: that call consults the roster to tell a
-    // spectator from a player.
+    // Client connection accepted. Added before reconcileClanOverflow and
+    // markClientDisconnected so both see the roster entry, and reconciled
+    // before markClientDisconnected and markFullIfAutoStarting so overflow
+    // spectators skip mark_disconnected intents and don't inflate
+    // playerCount() toward maxPlayers.
+    const usedSavedSeatOrder = this.seatOrderGrace.assignOnJoin(client, {
+      hasStarted: this.hasStarted(),
+      restoredOverflowSpectator,
+      now,
+    });
     this.clients.add(client);
-    client.lastPing = Date.now();
+    client.lastPing = now;
+    const overflowChanged = !this.hasStarted()
+      ? this.reconcileClanOverflow({
+          broadcast: false,
+          newcomer: usedSavedSeatOrder ? undefined : client,
+        })
+      : this.stage === "prestart" && this.demoteNewJoinerDuringPrestart(client);
     this.markClientDisconnected(client.clientID, false);
     this.gatekeeper.clientJoined(client);
     this.ingress.attach(client);
-    this.startLobbyInfoBroadcast();
+    const broadcasted = this.startLobbyInfoBroadcast();
+    if (overflowChanged && !broadcasted) {
+      if (client.spectator) {
+        this.sendLobbyInfoTo(client);
+      } else {
+        this.broadcastLobbyInfo();
+      }
+    }
 
     this.markFullIfAutoStarting();
 
@@ -735,9 +894,22 @@ export class GameServer {
     const client = this.clients.get(clientID);
     if (!client) return false;
 
+    const max = this.gameConfig.maxPlayers;
+    if (
+      !this.hasStarted() &&
+      !client.spectator &&
+      !this.clients.isConnected(client) &&
+      max !== undefined &&
+      this.playerCount() >= max
+    ) {
+      this.clients.forgetReconnect(client);
+      return false;
+    }
+
     this.log.info("client rejoining", { clientID, lastTurn });
     // Also closes the old WebSocket, to prevent resource leaks.
     this.clients.reconnect(client, ws);
+    let clanTagChanged = false;
     if (identityUpdate && !this.hasStarted()) {
       // A pre-start identity change to a different name means the player
       // switched to a custom name, so the check is dropped. The server only
@@ -749,14 +921,33 @@ export class GameServer {
       ) {
         delete client.cosmetics.verified;
       }
+      clanTagChanged = identityUpdate.clanTag !== client.clanTag;
       client.username = identityUpdate.username;
       client.clanTag = identityUpdate.clanTag;
     }
-    client.lastPing = Date.now();
+    const now = Date.now();
+    this.seatOrderGrace.assignOnRejoin(client, {
+      hasStarted: this.hasStarted(),
+      clanTagChanged,
+      now,
+    });
+    client.lastPing = now;
+    const overflowChanged =
+      !this.hasStarted() &&
+      this.reconcileClanOverflow({
+        broadcast: false,
+        newcomer: clanTagChanged ? client : undefined,
+      });
     this.markClientDisconnected(client.clientID, false);
 
     this.ingress.attach(client);
-    this.startLobbyInfoBroadcast();
+    const broadcasted = this.startLobbyInfoBroadcast();
+    if (overflowChanged && !broadcasted) {
+      this.broadcastLobbyInfo();
+    }
+    if (this.stage !== "started") {
+      this.markFullIfAutoStarting();
+    }
 
     if (this.stage === "started") {
       this.sendStartGameMsg(client.ws, lastTurn);
@@ -850,6 +1041,7 @@ export class GameServer {
   private handleClientDisconnect(client: Client) {
     this.clients.markLeft(client);
     this.checkWinnerAfterElectorateShrink();
+    this.startBoostGrace(client);
 
     // hasStarted() includes prestart: during the lobby -> game transition
     // clients reconnect, and a host socket closing then must not tear the
@@ -857,6 +1049,7 @@ export class GameServer {
     if (this.hasStarted()) {
       return;
     }
+    this.seatOrderGrace.recordDisconnect(client, Date.now());
     // Remove persistentId if the game has not started to prevent going over max players
     this.clients.forgetReconnect(client);
     // Close lobby when host leaves before game starts: without a host it can
@@ -872,10 +1065,15 @@ export class GameServer {
       this.log.info("Host left, closing lobby", {
         gameID: this.id,
       });
+      this.ended = true;
       for (const c of [...this.clients.active()]) {
         this.kickClient(c.clientID, KICK_REASON_HOST_LEFT);
       }
-      this.ended = true;
+      return;
+    }
+    if (!this.ended) {
+      this.reconcileClanOverflow();
+      this.markFullIfAutoStarting();
     }
   }
 
@@ -927,11 +1125,11 @@ export class GameServer {
       connected: this.playerCount(),
       expected,
     });
+    // phase() reports Finished once ended, so GameManager's next tick prunes.
+    this.ended = true;
     for (const c of [...this.clients.active()]) {
       this.kickClient(c.clientID, KICK_REASON_MATCH_CANCELLED);
     }
-    // phase() reports Finished once ended, so GameManager's next tick prunes.
-    this.ended = true;
     return true;
   }
 
@@ -1027,12 +1225,12 @@ export class GameServer {
       });
   }
 
-  private startLobbyInfoBroadcast() {
+  private startLobbyInfoBroadcast(): boolean {
     if (this.stage === "started" || this.ended) {
-      return;
+      return false;
     }
     if (this.lobbyInfoIntervalId !== null) {
-      return;
+      return false;
     }
     this.broadcastLobbyInfo();
     this.lobbyInfoIntervalId = setInterval(() => {
@@ -1046,6 +1244,7 @@ export class GameServer {
       }
       this.broadcastLobbyInfo();
     }, 1000);
+    return true;
   }
 
   private stopLobbyInfoBroadcast() {
@@ -1056,25 +1255,66 @@ export class GameServer {
     this.lobbyInfoIntervalId = null;
   }
 
+  private sendLobbyInfoToClient(
+    c: Client,
+    friendsFor: (client: Client) => ClientID[] | undefined,
+    shared: GameInfo | null,
+    overflowSnapshot: {
+      entries: SeatEntry<Client>[];
+      byClient: Map<Client, SeatEntry<Client>>;
+      seatedCount: number;
+    } | null = null,
+  ) {
+    if (c.ws.readyState !== WebSocket.OPEN) return;
+    const canSeeMyFriends =
+      !this.gameConfig.anonymizeNames ||
+      this.names.viewerSeesAllNames(c.clientID);
+    const rawFriends = canSeeMyFriends ? friendsFor(c) : undefined;
+    const visibleFriends = rawFriends?.filter(
+      (id) => !this.clients.get(id)?.anonymized,
+    );
+    const myFriends =
+      visibleFriends && visibleFriends.length > 0 ? visibleFriends : undefined;
+    const clanOverflowBlocked =
+      this.isClanOverflowBlocked(c, overflowSnapshot) || undefined;
+    c.ws.send(
+      encodeServerMessage(
+        {
+          type: "lobby_info",
+          lobby: shared ?? this.gameInfo(c.clientID, friendsFor),
+          myClientID: c.clientID,
+          ...(myFriends !== undefined ? { myFriends } : {}),
+          // Same value for every recipient, including spectators: the
+          // point of the token is that one game is one group.
+          groupToken: this.groupToken,
+          ...(clanOverflowBlocked !== undefined ? { clanOverflowBlocked } : {}),
+        } satisfies ServerLobbyInfoMessage,
+        this.zbinCtx,
+      ),
+    );
+  }
+
+  private sendLobbyInfoTo(client: Client) {
+    const active = this.clients.active();
+    const friendsFor = friendsLookup(active);
+    this.sendLobbyInfoToClient(client, friendsFor, null);
+  }
+
   private broadcastLobbyInfo() {
+    const active = this.clients.active();
+    const friendsFor = friendsLookup(active);
     // Off: same payload for everyone (build once). On: per-recipient.
-    const shared = this.gameConfig.anonymizeNames ? null : this.gameInfo();
-    this.clients.active().forEach((c) => {
-      if (c.ws.readyState === WebSocket.OPEN) {
-        const msg = encodeServerMessage(
-          {
-            type: "lobby_info",
-            lobby: shared ?? this.gameInfo(c.clientID),
-            myClientID: c.clientID,
-            // Same value for every recipient, including spectators: the
-            // point of the token is that one game is one group.
-            groupToken: this.groupToken,
-          } satisfies ServerLobbyInfoMessage,
-          this.zbinCtx,
-        );
-        c.ws.send(msg);
-      }
-    });
+    const shared = this.gameConfig.anonymizeNames
+      ? null
+      : this.gameInfo(undefined, friendsFor);
+    const overflowSnapshot =
+      clanOverflowApplies(this.gameConfig) &&
+      active.some((c) => c.spectator && c.spectatorReason === "clan_overflow")
+        ? this.buildOverflowSnapshot()
+        : null;
+    active.forEach((c) =>
+      this.sendLobbyInfoToClient(c, friendsFor, shared, overflowSnapshot),
+    );
   }
 
   // The worker created a successor lobby for this game (the host asked to
@@ -1119,9 +1359,32 @@ export class GameServer {
     // if no client connects/pings.
     this.lastPingUpdate = Date.now();
 
-    this.convertClanOverflowToSpectators();
+    this.reconcileClanOverflow({ broadcast: false, demoteOnly: true });
+    this.convertScenarioOverflowToSpectators();
 
     const friendsFor = friendsLookup(this.clients.active());
+    const players = this.clients.players();
+
+    let scenario: ScenarioStart | undefined;
+    if (this.scenario !== undefined) {
+      const { nations, ...version } = this.scenario.lobby;
+      // Each player gets a random nation, drawn here so no client picks.
+      const shuffled = [...nations];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1);
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      scenario = {
+        ...version,
+        assignments: players.map((c, i) => ({
+          clientID: c.clientID,
+          nationID: shuffled[i],
+        })),
+      };
+    }
+    const startTeamIndices = this.resolveTeamIndices(friendsFor, {
+      omitKickedClans: true,
+    });
 
     // allowedPublicIds / nameRevealPublicIds hold account publicIds and are
     // enforced server-side against this.gameConfig (joinClient / seesReal).
@@ -1134,16 +1397,19 @@ export class GameServer {
       lobbyCreatedAt: this.createdAt,
       visibleAt: this.visibleAt,
       config,
-      players: this.clients.players().map((c) => ({
+      players: players.map((c) => ({
         username: c.username,
         clanTag: this.startClanTag(c),
         clientID: c.clientID,
         cosmetics: c.cosmetics,
         isLobbyCreator: this.lobbyCreatorID === c.clientID,
         friends: friendsFor(c),
-        teamIndex: this.matchmakingTeamIndex(c),
+        teamIndex:
+          this.matchmakingTeamIndex(c) ?? startTeamIndices?.get(c.clientID),
+        card: c.card,
       })),
       tribes: this.tribes,
+      scenario,
     });
     if (!result.success) {
       const error = z.prettifyError(result.error);
@@ -1151,19 +1417,36 @@ export class GameServer {
       return;
     }
     this.gameStartInfo = result.data satisfies WireGameStartInfo;
-    const wireGameStartInfo = {
+    this.startTeamIndices = startTeamIndices;
+    const blankWireClanTags =
+      (this.gameConfig.disableClanTags ?? false) ||
+      (this.gameConfig.anonymizeNames ?? false);
+    this.wireGameStartInfo = {
       ...this.gameStartInfo,
       listed: this.listing.isListed(),
+      players: this.gameStartInfo.players.map((p) => {
+        const client = this.clients.get(p.clientID);
+        const canStripTeamClanTag =
+          p.teamIndex !== undefined ||
+          this.gameConfig.playerTeams === HumansVsNations;
+        const stripClanTag =
+          blankWireClanTags ||
+          (client?.anonymized === true &&
+            (this.gameConfig.gameMode === GameMode.FFA ||
+              (client.hideClanTagInTeams && canStripTeamClanTag)));
+        const wireCard = client?.hideCard
+          ? undefined
+          : client?.anonymized
+            ? withoutPublicId(p.card)
+            : p.card;
+        return {
+          ...p,
+          clanTag: stripClanTag ? null : p.clanTag,
+          card: wireCard,
+          friends: undefined,
+        };
+      }),
     };
-    this.wireGameStartInfo = this.gameConfig.disableClanTags
-      ? {
-          ...wireGameStartInfo,
-          players: this.gameStartInfo.players.map((p) => ({
-            ...p,
-            clanTag: null,
-          })),
-        }
-      : wireGameStartInfo;
     // Seed the dictionary from the same players array, in the same order,
     // every client receives in the start message.
     this.zbinCtx = createGameWireContext(this.gameStartInfo.players);
@@ -1181,95 +1464,210 @@ export class GameServer {
     });
   }
 
-  // Connected clients who will actually play. Spectators are excluded
-  // everywhere a "player" is meant: the lobby cap, and gameStartInfo.
+  // Connected clients who will actually play (plus disconnected non-spectator
+  // reconnectable clients during prestart so seats stay frozen). Spectators are
+  // excluded everywhere a "player" is meant: the lobby cap, and gameStartInfo.
   private playerCount(): number {
-    return this.clients.players().length;
+    return (
+      this.clients.players().length +
+      (this.stage === "prestart"
+        ? this.clients.reconnectableNonSpectatorCount()
+        : 0)
+    );
   }
 
-  private convertClanOverflowToSpectators(): void {
-    if (
-      this.gameConfig.gameMode !== GameMode.Team ||
-      this.gameConfig.playerTeams === undefined ||
-      this.gameConfig.playerTeams === HumansVsNations ||
-      this.matchmakingTeams !== undefined ||
-      this.gameConfig.rankedType !== undefined ||
-      this.gameConfig.disableClanTags === true ||
-      this.gameConfig.anonymizeNames === true
-    ) {
-      return;
+  private overflowOpts(
+    maxPlayers: number | undefined = this.gameConfig.maxPlayers,
+  ) {
+    return {
+      playerTeams: clanOverflowApplies(this.gameConfig)
+        ? this.gameConfig.playerTeams
+        : undefined,
+      maxPlayers,
+      nationCountFor: (n: number) => nationCountForConfig(this.gameConfig, n),
+    };
+  }
+
+  private seatEntriesFor(clients: readonly Client[]): SeatEntry<Client>[] {
+    const disableTags = this.gameConfig.disableClanTags === true;
+    return [...clients]
+      .sort((a, b) => a.seatOrder - b.seatOrder)
+      .map((c) => ({
+        item: c,
+        seatOrder: c.seatOrder,
+        clanTag: disableTags ? null : this.startClanTag(c),
+        teamIndex: this.matchmakingTeamIndex(c),
+        canJoinPool: this.canJoinSeatPool(c),
+        spectator: c.spectator,
+        spectatorReason: c.spectatorReason,
+      }));
+  }
+
+  private demoteNewJoinerDuringPrestart(client: Client): boolean {
+    const { playerTeams, nationCountFor } = this.overflowOpts();
+    if (client.spectator || !playerTeams || !this.startClanTag(client)) {
+      return false;
     }
-    const playerTeams = this.gameConfig.playerTeams;
-    const nationCount = this.resolveDefaultNationCount();
-    const convertedClientIDs = new Set<ClientID>();
-    let kickedClients = this.findClanOverflowKicks(playerTeams, nationCount);
-    while (kickedClients.length > 0) {
-      for (const client of kickedClients) {
-        client.spectator = true;
-        convertedClientIDs.add(client.clientID);
+    const entries = this.seatEntriesFor(
+      [
+        ...this.clients.players(),
+        ...this.clients.reconnectableNonSpectators(),
+      ].filter((c) => c !== client),
+    );
+    const [newcomer] = this.seatEntriesFor([client]);
+    if (
+      !wouldNewcomerOverflow(entries, playerTeams, nationCountFor, newcomer)
+    ) {
+      return false;
+    }
+    client.spectator = true;
+    client.spectatorReason = "clan_overflow";
+    this.log.info("Converted clan overflow player to spectator", {
+      clientID: client.clientID,
+      clanTag: client.clanTag,
+    });
+    return true;
+  }
+
+  private buildOverflowSnapshot(): {
+    entries: SeatEntry<Client>[];
+    byClient: Map<Client, SeatEntry<Client>>;
+    seatedCount: number;
+  } {
+    const pool =
+      this.stage === "prestart"
+        ? [
+            ...this.clients.active(),
+            ...this.clients.reconnectableNonSpectators(),
+          ]
+        : this.clients.active();
+    const entries = this.seatEntriesFor(pool);
+    const byClient = new Map<Client, SeatEntry<Client>>();
+    for (const e of entries) byClient.set(e.item, e);
+    return { entries, byClient, seatedCount: countSeated(entries) };
+  }
+
+  private isClanOverflowBlocked(
+    client: Client,
+    snapshot?: {
+      entries: SeatEntry<Client>[];
+      byClient: Map<Client, SeatEntry<Client>>;
+      seatedCount: number;
+    } | null,
+  ): boolean {
+    if (
+      !client.spectator ||
+      client.spectatorReason !== "clan_overflow" ||
+      !clanOverflowApplies(this.gameConfig)
+    ) {
+      return false;
+    }
+    const snap = snapshot ?? this.buildOverflowSnapshot();
+    const target =
+      snap.byClient.get(client) ?? this.seatEntriesFor([client])[0];
+    return isClanOverflowBlocked(snap.entries, target, {
+      ...this.overflowOpts(),
+      seatedCount: snap.seatedCount,
+    });
+  }
+
+  private canJoinSeatPool(client: Client): boolean {
+    return (
+      this.passesAllowlist(client) &&
+      this.passesTrustGate(client) &&
+      this.poolTargetForClient(client) === null
+    );
+  }
+
+  private canSeatClient(client: Client): boolean {
+    if (!this.canJoinSeatPool(client)) return false;
+    const max = this.gameConfig.maxPlayers;
+    return max === undefined || this.playerCount() < max;
+  }
+
+  private reconcileClanOverflow(
+    opts: {
+      broadcast?: boolean;
+      demoteOnly?: boolean;
+      newcomer?: Client;
+    } = {},
+  ): boolean {
+    const entries = this.seatEntriesFor(this.clients.active());
+    const { changed, demoted } = reconcileClanOverflow(entries, {
+      ...this.overflowOpts(),
+      demoteOnly: opts.demoteOnly,
+      newcomer: opts.newcomer,
+    });
+    for (const e of entries) {
+      e.item.spectator = e.spectator;
+      e.item.spectatorReason = e.spectatorReason;
+    }
+    if (demoted.length > 0) {
+      const demotedIDs = new Set(demoted.map((c) => c.clientID));
+      for (const c of demoted) {
         this.log.info("Converted clan overflow player to spectator", {
-          clientID: client.clientID,
-          clanTag: client.clanTag,
+          clientID: c.clientID,
+          clanTag: c.clanTag,
         });
       }
-      kickedClients = this.findClanOverflowKicks(playerTeams, nationCount);
+      this.intents = this.intents.filter((i) => !demotedIDs.has(i.clientID));
     }
-    if (convertedClientIDs.size > 0) {
-      this.intents = this.intents.filter(
-        (i) => !convertedClientIDs.has(i.clientID),
-      );
-    }
+    if (changed && opts.broadcast !== false) this.broadcastLobbyInfo();
+    return changed;
   }
 
-  private resolveDefaultNationCount(): number {
-    if (typeof this.gameConfig.nations === "number") {
-      return this.gameConfig.nations;
+  public projectedPlayerCountForMaxPlayers(maxPlayers?: number): number {
+    if (maxPlayers === undefined || this.ended || this.hasStarted()) {
+      return this.playerCount();
     }
-    if (this.gameConfig.nations === "default") {
-      const mapInfo = maps.find((m) => m.type === this.gameConfig.gameMap);
-      return mapInfo?.defaultNationCount ?? 0;
-    }
-    return 0;
+    return projectedSeatedCount(
+      this.seatEntriesFor(this.clients.active()),
+      this.overflowOpts(maxPlayers),
+    );
   }
 
-  private findClanOverflowKicks(
-    playerTeams: TeamCountConfig,
-    nationCount: number,
-  ): Client[] {
-    const playingClients = this.clients
-      .players()
-      .filter((c) => this.matchmakingTeamIndex(c) === undefined);
-    const totalPlayers = playingClients.length + nationCount;
-    let teams;
-    try {
-      teams = resolveTeamsList(playerTeams, totalPlayers);
-    } catch {
-      return [];
+  // Every player takes a nation, so a scenario game seats at most one player
+  // per nation. The lobby cap keeps the roster within that, but a prestart
+  // rejoin skips the cap, so whoever is over it watches instead. The host is
+  // always seated; the rest in roster order.
+  private convertScenarioOverflowToSpectators(): void {
+    if (this.scenario === undefined) return;
+    const seats = this.scenario.lobby.nations.length;
+    const players = this.clients.players();
+    if (players.length <= seats) return;
+    const host = this.lobbyCreatorID;
+    const ordered = [
+      ...players.filter((c) => c.clientID === host),
+      ...players.filter((c) => c.clientID !== host),
+    ];
+    const converted = new Set<ClientID>();
+    for (const client of ordered.slice(seats)) {
+      client.spectator = true;
+      converted.add(client.clientID);
+      this.log.info("Converted scenario overflow player to spectator", {
+        clientID: client.clientID,
+      });
     }
-    const playerInfos = playingClients.map(
-      (c) =>
-        new PlayerInfo(
-          c.username,
-          PlayerType.Human,
-          c.clientID,
-          c.clientID,
-          false,
-          c.clanTag ?? null,
-        ),
+    this.intents = this.intents.filter((i) => !converted.has(i.clientID));
+  }
+
+  private resolveTeamIndices(
+    friendsFor: (client: Client) => ClientID[] | undefined,
+    opts: { omitKickedClans?: boolean } = {},
+  ): Map<ClientID, number> | undefined {
+    const teamClients = this.clients.players().map((c) => ({
+      client: c,
+      clientID: c.clientID,
+      username: c.username,
+      clanTag: this.startClanTag(c),
+      teamIndex: this.matchmakingTeamIndex(c) ?? null,
+    }));
+    return resolveTeamIndices(
+      teamClients,
+      this.gameConfig,
+      (tc) => friendsFor(tc.client),
+      opts,
     );
-    const preview = assignTeamsLobbyPreview(
-      playerInfos,
-      teams,
-      playerTeams,
-      nationCount,
-    );
-    const kickedIDs = new Set<ClientID>();
-    for (const [info, assignment] of preview.entries()) {
-      if (assignment === "kicked" && info.clanTag && info.clientID !== null) {
-        kickedIDs.add(info.clientID);
-      }
-    }
-    return playingClients.filter((c) => kickedIDs.has(c.clientID));
   }
 
   // ONE definition of who the allowlist admits, shared by every path that can
@@ -1342,16 +1740,41 @@ export class GameServer {
   // (update_game_config replaces it), so someone admitted before it was set is
   // not proof they may hold a seat now.
   private setSpectator(client: Client, spectator: boolean): void {
-    if (client.spectator === spectator) return;
-    if (!spectator) {
-      if (this.stage === "started" || this.ended) return;
-      if (!this.passesAllowlist(client)) return;
-      if (!this.passesTrustGate(client)) return;
-      if (this.poolTargetForClient(client) !== null) return;
-      const max = this.gameConfig.maxPlayers;
-      if (max !== undefined && this.playerCount() >= max) return;
+    if (this.hasStarted() || this.ended) return;
+    if (spectator) {
+      if (client.spectator) {
+        if (client.spectatorReason === "clan_overflow") {
+          client.spectatorReason = "voluntary";
+          this.broadcastLobbyInfo();
+        }
+        return;
+      }
+      client.spectator = true;
+      client.spectatorReason = "voluntary";
+      this.intents = this.intents.filter((i) => i.clientID !== client.clientID);
+      this.reconcileClanOverflow({ broadcast: false });
+      this.markFullIfAutoStarting();
+      // The lobby list is derived from this flag, so everyone's view of who is
+      // playing has to be refreshed rather than waiting out the next tick.
+      this.broadcastLobbyInfo();
+      return;
     }
-    client.spectator = spectator;
+
+    if (!client.spectator) return;
+    if (this.isClanOverflowBlocked(client)) return;
+    if (!this.canSeatClient(client)) return;
+
+    const wasVoluntary = client.spectatorReason === "voluntary";
+    if (wasVoluntary) {
+      client.seatOrder = this.seatOrderGrace.allocate();
+    }
+    client.spectator = false;
+    client.spectatorReason = null;
+    this.reconcileClanOverflow({
+      broadcast: false,
+      newcomer: wasVoluntary ? client : undefined,
+    });
+    this.markFullIfAutoStarting();
     // The lobby list is derived from this flag, so everyone's view of who is
     // playing has to be refreshed rather than waiting out the next tick.
     this.broadcastLobbyInfo();
@@ -1391,6 +1814,10 @@ export class GameServer {
       return { ok: false, status: 409, error: "player_already_pinned" };
     }
     this.matchmakingTeams[teamIndex].push(publicId);
+    if (!this.ended) {
+      this.reconcileClanOverflow();
+      this.markFullIfAutoStarting();
+    }
     return { ok: true, teams: this.matchmakingTeams };
   }
 
@@ -1406,6 +1833,12 @@ export class GameServer {
       team.includes(publicId),
     );
     return idx === -1 ? undefined : idx;
+  }
+
+  private teamIndex(c: Client): number | undefined {
+    return (
+      this.matchmakingTeamIndex(c) ?? this.startTeamIndices?.get(c.clientID)
+    );
   }
 
   // The clan tag a player starts with. In clan wars it is their team's clan
@@ -1574,8 +2007,11 @@ export class GameServer {
     if (this.ended) {
       return;
     }
-    const stale = this.clients.pruneStale(Date.now(), 60_000);
+    const now = Date.now();
+    const stale = this.clients.pruneStale(now, 60_000);
     for (const client of stale) {
+      client.prunedAt = now;
+      this.startBoostGrace(client);
       this.log.info("no pings received, terminating connection", {
         clientID: client.clientID,
         persistentID: client.persistentID,
@@ -1590,6 +2026,10 @@ export class GameServer {
     // ping prune, so re-check the winner vote here too.
     if (stale.length > 0) {
       this.checkWinnerAfterElectorateShrink();
+      if (!this.hasStarted() && !this.ended) {
+        this.reconcileClanOverflow();
+        this.markFullIfAutoStarting();
+      }
     }
     // Since when has nobody been connected? Tracked here rather than in
     // phase() so phase() stays a pure read, and so emptiness accrues on the
@@ -1682,13 +2122,21 @@ export class GameServer {
 
   // Omitting viewer (e.g. the HTTP /api/game/:id and link-preview routes)
   // anonymizes all names when the option is on.
-  public gameInfo(viewer?: ClientID): GameInfo {
+  public gameInfo(
+    viewer?: ClientID,
+    friendsFor?: (client: Client) => ClientID[] | undefined,
+  ): GameInfo {
     // Goes out over the unauthenticated /api/game/:id route and the per-second
     // lobby_info broadcast, so strip secrets (see sanitizeConfigForWire).
     const gameConfig = sanitizeConfigForWire(this.gameConfig);
+    const active = this.clients.active();
+    const previewTeams =
+      this.stage !== "started" && !this.gameConfig.anonymizeNames
+        ? this.resolveTeamIndices(friendsFor ?? friendsLookup(active))
+        : undefined;
     return {
       gameID: this.id,
-      clients: this.names.lobbyClients(viewer, this.clients.active()),
+      clients: this.names.lobbyClients(viewer, active, previewTeams),
       lobbyCreatorClientID: this.lobbyCreatorID,
       gameConfig,
       startsAt: this.startsAt,
@@ -1700,6 +2148,12 @@ export class GameServer {
       accent: this.listing.lobbyAccent(),
       featured: this.listing.isFeatured() ? true : undefined,
       queued: this.listing.isQueued() ? true : undefined,
+      boostedBy: this.boostedBy,
+      scenario: this.scenario && {
+        id: this.scenario.lobby.id,
+        version: this.scenario.lobby.version,
+        hash: this.scenario.lobby.hash,
+      },
     };
   }
 
@@ -1749,13 +2203,20 @@ export class GameServer {
     // joined under.
     if (listed && !wasListed) {
       this.visibleAt ??= Date.now();
-      const raw = options.maxPlayers ?? this.gameConfig.maxPlayers;
+      // A scenario lobby seats exactly its nations, whatever the dialog asked.
+      const raw =
+        this.scenario?.lobby.nations.length ??
+        options.maxPlayers ??
+        this.gameConfig.maxPlayers;
       if (raw !== undefined) {
         const max =
           this.gameConfig.gameMode === GameMode.Team
             ? adjustForTeams(raw, this.gameConfig.playerTeams)
             : raw;
         this.gameConfig.maxPlayers = max;
+        if (!this.ended && !this.hasStarted()) {
+          this.reconcileClanOverflow();
+        }
         if (this.playerCount() >= max) {
           this.hasReachedMaxPlayerCount = true;
         }
@@ -1776,6 +2237,81 @@ export class GameServer {
   // starts it; the listing deadline no longer applies.
   public queueForPublic(): void {
     this.listing.queue();
+  }
+
+  // Whether this account holds a connection to the game right now.
+  public hasConnectedClient(persistentId: string): boolean {
+    const client = this.clients.byPersistentId(persistentId);
+    return client !== undefined && this.clients.isConnected(client);
+  }
+
+  // Boosted, a boost's charge is in flight, or another player's charge ended
+  // without a known outcome: this player may not pay for the lobby. That
+  // last hold lasts while its payer is connected, and for BOOST_HOLD_MS
+  // after they drop (a reload shouldn't lose it); then someone else may
+  // boost.
+  public boostBlockedFor(persistentId: string): boolean {
+    if (this.boostedAt !== undefined) return true;
+    const reservation = this.boostReservation;
+    if (reservation === undefined) return false;
+    if (reservation.inFlight) return true;
+    return (
+      reservation.persistentId !== persistentId &&
+      (this.hasConnectedClient(reservation.persistentId) ||
+        Date.now() < (reservation.heldUntil ?? 0))
+    );
+  }
+
+  public boostHeldFor(persistentId: string): boolean {
+    const reservation = this.boostReservation;
+    return (
+      reservation !== undefined &&
+      !reservation.inFlight &&
+      reservation.persistentId === persistentId
+    );
+  }
+
+  public boostedAtTime(): number | undefined {
+    return this.boostedAt;
+  }
+
+  public reserveBoost(persistentId: string): void {
+    this.boostReservation = {
+      persistentId,
+      clientID: this.clients.byPersistentId(persistentId)?.clientID,
+      inFlight: true,
+    };
+  }
+
+  public releaseBoost(): void {
+    this.boostReservation = undefined;
+  }
+
+  // A payer who drops with a boost charge unresolved gets BOOST_HOLD_MS to
+  // come back and retry it. Called wherever a client stops counting as
+  // connected: the ping prune can run long before the socket's close event.
+  private startBoostGrace(client: Client): void {
+    const reservation = this.boostReservation;
+    if (reservation?.persistentId === client.persistentID) {
+      reservation.heldUntil = Date.now() + BOOST_HOLD_MS;
+    }
+  }
+
+  public holdBoostForPayer(): void {
+    if (!this.boostReservation) return;
+    this.boostReservation.inFlight = false;
+    this.boostReservation.heldUntil = Date.now() + BOOST_HOLD_MS;
+  }
+
+  // The player holding the reservation paid to move this scheduled public
+  // lobby to the front of its queue. The worker reports boostedAt to the
+  // master as the lobby's queuedAt, which puts it right behind the lobby
+  // that's counting down.
+  public boost(): void {
+    if (this.boostedAt !== undefined) return;
+    this.boostedAt = Date.now();
+    this.boostedBy = this.boostReservation?.clientID;
+    this.boostReservation = undefined;
   }
 
   // Players (not spectators) currently seated in the lobby.
@@ -1868,6 +2404,7 @@ export class GameServer {
       });
       return;
     }
+    this.seatOrderGrace.clear(client.persistentID);
 
     // The persistentID is banned whether or not the client is still
     // connected; every connected session holding it is told and cut off.
@@ -1902,6 +2439,10 @@ export class GameServer {
         );
         c.ws.close(CloseCode.Normal, reasonKey);
       }
+    }
+    if (!this.hasStarted() && !this.ended) {
+      this.reconcileClanOverflow();
+      this.markFullIfAutoStarting();
     }
   }
 
@@ -1961,6 +2502,19 @@ export class GameServer {
     const backers = this.winnerVote.backers();
     const votedAgreed = voted !== null && backers >= 2;
     if (candidates === 0 || (candidates === 1 && votedAgreed)) {
+      this.archiveGame(voted, votedAgreed);
+      return;
+    }
+    // A scenario game starts from a bundle the server never downloads, so
+    // it can't be replayed here. The vote stands, checked only if two IPs
+    // agreed.
+    if (this.gameStartInfo.scenario !== undefined) {
+      this.log.info("scenario game, archiving the vote without a replay", {
+        gameID: this.id,
+        voted: voted?.winner,
+        candidates,
+        backers,
+      });
       this.archiveGame(voted, votedAgreed);
       return;
     }
@@ -2107,12 +2661,11 @@ export class GameServer {
           persistentID: this.clients.get(player.clientID)?.persistentID ?? "",
           stats,
           cosmetics: player.cosmetics,
-          // Simulation inputs: teamIndex pins matchmade teams, friends bias
-          // team grouping, isLobbyCreator gates host cheats. Replays rebuild
-          // GameStartInfo from these records, so dropping any of them makes
-          // the replay diverge from the recorded hashes (desync errors).
+          // Simulation inputs: teamIndex pins teams (both matchmade and
+          // start-resolved), isLobbyCreator gates host cheats. Friends are
+          // omitted so public game records never expose third-party friendships;
+          // replays reconstruct teams from teamIndex.
           teamIndex: player.teamIndex,
-          friends: player.friends,
           isLobbyCreator: player.isLobbyCreator,
         } satisfies PlayerRecord;
       },
@@ -2132,6 +2685,7 @@ export class GameServer {
         [...this.reports.values()],
         this.publicGameType,
         statsAgreed,
+        this.gameStartInfo.scenario,
       ),
     );
   }

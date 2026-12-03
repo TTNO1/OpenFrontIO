@@ -26,7 +26,11 @@ import {
   EMOJI_SCARED_OF_THREAT,
   NationEmojiBehavior,
 } from "./NationEmojiBehavior";
-import { findJuiciestTarget, findRunawayLeader } from "./NationUtils";
+import {
+  findJuiciestTarget,
+  findLandLeader,
+  findRunawayLeader,
+} from "./NationUtils";
 
 export class NationAllianceBehavior {
   constructor(

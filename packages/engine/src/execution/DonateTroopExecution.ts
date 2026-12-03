@@ -1,7 +1,7 @@
 import { PlayerID, PlayerType } from "@openfront/engine-api/game/GameTypes";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
-  zNum,
+  zFinite,
   zPlayerRef,
   zRandom,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
@@ -63,7 +63,9 @@ export class DonateTroopsExecution implements Execution {
 
   tick(ticks: number): void {
     if (this.troops === null) throw new Error("not initialized");
-
+    
+    this.troops = Math.floor(Math.min(this.troops, this.sender.troops()));
+    
     const cap = this.mg.config().maxTroops(this.recipient);
     const percent = cap <= 0 ? 0 : (this.troops / cap) * 100;
 
@@ -143,7 +145,7 @@ const DonateTroopsStateSchema = z.object({
   random: zRandom().nullable(),
   sender: zPlayerRef(),
   recipientID: z.string(),
-  troops: zNum().nullable(),
+  troops: zFinite().nullable(),
 });
 type DonateTroopsState = z.infer<typeof DonateTroopsStateSchema>;
 

@@ -164,7 +164,7 @@ export class NukeExecution implements Execution {
       game: this.mg,
       targetTile: this.dst,
       magnitude,
-      threshold: this.mg.config().nukeAllianceBreakThreshold(),
+      threshold: this.mg.config().nukeAllianceBreakThreshold(this.nuke.type()),
     });
 
     // Automatically reject incoming alliance requests.
@@ -260,13 +260,13 @@ export class NukeExecution implements Execution {
             target.id(),
           );
         }
-
-        if (this.nukeType === UnitType.MIRV) {
-          this.mg.recordMirvLaunch();
-        }
-        // Record stats
-        this.mg.stats().bombLaunch(this.player, target, this.nukeType);
       }
+
+      if (this.nukeType === UnitType.MIRV) {
+        this.mg.recordMirvLaunch();
+      }
+      // Record stats
+      this.mg.stats().bombLaunch(this.player, this.target(), this.nukeType);
 
       // after sending a nuke set the missilesilo on cooldown
       if (silo) {
@@ -318,6 +318,16 @@ export class NukeExecution implements Execution {
 
   public getNuke(): Unit | null {
     return this.nuke;
+  }
+
+  /** The bomb this launch will spawn on its first tick, until it does. */
+  public pendingBomb(): {
+    owner: Player;
+    tile: TileRef;
+    type: NukeType;
+  } | null {
+    if (!this.active || this.nuke !== null) return null;
+    return { owner: this.player, tile: this.dst, type: this.nukeType };
   }
 
   /**

@@ -248,7 +248,7 @@ export class PlayerView implements PlayerLike {
     return gammaMix(
       empire.originalTerritoryColor(),
       this._territoryColor,
-      0.65,
+      0.55,
     );
   }
 

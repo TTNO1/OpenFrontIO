@@ -172,6 +172,8 @@ const CHEVRON_STATE = {
 // font draws its glyphs low in their line box: one pixel less at the bottom
 // puts them on the row's middle.
 const ROW = "h-6 md:h-7 pb-px not-last:border-b not-last:border-white/5";
+// Fits the garrison send (2.1875rem tall plus 0.125rem margin a side).
+const ACTION_ROW = "h-10 pb-px not-last:border-b not-last:border-white/5";
 // Your row and your teammates' are bold, not told apart by colour alone.
 // Your row stays in the list and is held at its top or bottom edge when it
 // is out of view. Its blue band lies over the panel's navy, which fades with
@@ -1099,9 +1101,9 @@ export abstract class StatsTable extends LitElement {
     // fit it, so the bar never covers the last column.
     return html`
       <div
-        class="stats-table-row grid col-span-full ${ROW} ${
-          held ? HELD_CLIMBING : CLIMBING
-        } ${ROW_STATE[state]} ${
+        class="stats-table-row grid col-span-full ${
+          this.tableKind === "vassal" ? ACTION_ROW : ROW
+        } ${held ? HELD_CLIMBING : CLIMBING} ${ROW_STATE[state]} ${
           held
             ? `${HOLD} ${HOLD_TOP[index - block.from]} ${
                 HOLD_BOTTOM[block.to - 1 - index]
@@ -1156,7 +1158,7 @@ export abstract class StatsTable extends LitElement {
               >
                 <button
                   type="button"
-                  class="flex items-center justify-center rounded border border-white/20 bg-white/10 hover:bg-white/20"
+                  class="flex items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white active:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
                   style="width: calc(1.75rem * 2.25); height: calc(1.75rem * 1.25); margin: 0.125rem calc(0.125rem * 1.5);"
                   title=${row.action.title}
                   @click=${(event: Event) => {
@@ -1275,7 +1277,12 @@ export abstract class StatsTable extends LitElement {
             </div>
 
             <div
-              class="stats-table-scroll stats-rows grid col-span-full overflow-y-scroll overflow-x-hidden [overflow-anchor:none] ${SCROLLBAR} ${this.short ? "[--stats-max-rows:5]" : ""}"
+              class="stats-table-scroll stats-rows grid col-span-full overflow-x-hidden [overflow-anchor:none] ${
+                this.tableKind === "vassal"
+                  ? "overflow-y-auto"
+                  : "overflow-y-scroll"
+              } ${SCROLLBAR} ${this.short ? "[--stats-max-rows:5]" : ""}"
+              ?data-action-rows=${this.tableKind === "vassal"}
               style="grid-template-columns: subgrid; grid-column: 1 / -1;"
               role="rowgroup"
               @scroll=${this.onScroll}

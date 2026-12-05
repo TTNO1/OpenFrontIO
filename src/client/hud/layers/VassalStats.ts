@@ -1,6 +1,7 @@
 import type { EventBus } from "@openfront/shared/EventBus";
 import { customElement, property } from "lit/decorators.js";
 import { type StatsRow, StatsTable } from "../../components/StatsTable";
+import type { ColumnId } from "../../StatsConstants";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import { SendCommitTroopsIntentEvent } from "../../Transport";
 import type { UIState } from "../../UIState";
@@ -22,6 +23,10 @@ export class VassalStats extends StatsTable {
     const me = game.myPlayer();
     if (me === null) return [];
 
+    const gauge = columns.some(
+      (column) => column.id === "troops" || column.id === "maxtroops",
+    );
+
     return me.vassalages().map((link) => {
       const other = link.other;
       const values = new Map(columnValues(other, game, columns));
@@ -32,7 +37,10 @@ export class VassalStats extends StatsTable {
       return {
         key: other.id(),
         name: other.displayName(),
+        clanTag: other.clanTag(),
+        color: other.territoryColor().toRgbString(),
         values,
+        troopFill: gauge ? this.troopFill(other, game, values) : undefined,
         onClick: () => {
           this.eventBus?.emit(new GoToPlayerEvent(other));
         },
@@ -48,6 +56,16 @@ export class VassalStats extends StatsTable {
           : undefined,
       };
     });
+  }
+
+  private troopFill(
+    player: PlayerView,
+    game: GameView,
+    values: ReadonlyMap<ColumnId, number>,
+  ): number {
+    const troops = values.get("troops") ?? player.troops();
+    const max = values.get("maxtroops") ?? game.config().maxTroops(player);
+    return Math.min(1, troops / Math.max(max, 1));
   }
 
   private commit(me: PlayerView, recipient: PlayerView) {

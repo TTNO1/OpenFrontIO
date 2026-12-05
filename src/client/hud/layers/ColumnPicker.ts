@@ -103,7 +103,12 @@ const MENU_GROUPS: readonly (readonly MenuGroup[])[] = [
       columns: ["cities", "ports", "factories", "silos", "sams", "warships"],
     },
   ],
-  [{ title: "leaderboard.group_military", columns: ["troops", "maxtroops"] }],
+  [
+    {
+      title: "leaderboard.group_military",
+      columns: ["troops", "maxtroops", "garrison"],
+    },
+  ],
   [{ title: "leaderboard.group_diplomacy", columns: ["allies", "betrayals"] }],
 ];
 const GROUPED: ReadonlySet<ColumnId> = new Set(

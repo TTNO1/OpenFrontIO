@@ -97,6 +97,14 @@
   @variant md {
     --stats-row: 1.75rem;
   }
+  /* Garrison send is taller than a leaderboard row; the vassal table sizes
+     its tracks to that button so one row does not overflow and scroll. */
+  &:where([data-action-rows]) {
+    --stats-row: 2.5rem;
+    @variant md {
+      --stats-row: 2.5rem;
+    }
+  }
   @variant lg {
     @supports (height: round(down, 1px, 1px)) {
       max-height: clamp(

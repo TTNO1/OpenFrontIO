@@ -437,8 +437,8 @@ export class EngineConfig extends Config {
     const difficulty = this.gameConfig().difficulty;
     const multiplier =
       difficulty === Difficulty.Hard || difficulty === Difficulty.Impossible
-        ? 2
-        : 1.6;
+        ? 3
+        : 1.8;
     if (player.type() === PlayerType.Human) return base * multiplier;
     //=== ==== ===
     const hc = this._gameConfig.hostCheats;

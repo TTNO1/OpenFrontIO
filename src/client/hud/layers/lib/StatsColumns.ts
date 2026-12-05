@@ -293,6 +293,7 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
     id: "garrison",
     labelKey: "player_panel.commit_troops",
     headerVisual: { kind: "icon", icon: "garrison" },
+    headerAlign: "center",
     kinds: ["vassal"],
     value: (player) => player.absorption(),
     cell: (row) => renderTroops(row.value),

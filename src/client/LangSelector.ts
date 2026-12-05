@@ -265,6 +265,8 @@ export class LangSelector extends LitElement {
       "emoji-table",
       "player-stats",
       "team-stats",
+      "vassal-panel",
+      "vassal-stats",
       "leaderboard-player-list",
       "leaderboard-clan-table",
       "build-menu",

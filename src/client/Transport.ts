@@ -10,6 +10,7 @@ import {
 import {
   AllPlayersStats,
   ClientID,
+  CrowdControlGameEffect,
   Intent,
   Winner,
 } from "@openfront/engine-api/Schemas";
@@ -224,6 +225,14 @@ export class SendDeleteUnitIntentEvent implements GameEvent {
   constructor(public readonly unitId: number) {}
 }
 
+export class SendCrowdControlIntentEvent implements GameEvent {
+  constructor(
+    public readonly effect: CrowdControlGameEffect,
+    public readonly durationSec?: number,
+    public readonly stop?: boolean,
+  ) {}
+}
+
 export class CancelAttackIntentEvent implements GameEvent {
   constructor(public readonly attackID: string) {}
 }
@@ -423,6 +432,16 @@ export class Transport {
 
     this.subscribe(SendDeleteUnitIntentEvent, (e) =>
       this.onSendDeleteUnitIntent(e),
+    );
+
+    this.subscribe(SendCrowdControlIntentEvent, (e) =>
+      this.sendIntent({
+        type: "crowd_control",
+        effect: e.effect,
+        seed: Math.floor(Math.random() * 0x1_0000_0000),
+        durationSec: e.durationSec,
+        stop: e.stop,
+      }),
     );
 
     this.subscribe(SendKickPlayerIntentEvent, (e) =>
@@ -865,6 +884,12 @@ export class Transport {
     }
   }
 
+  // False once the game connection is given up for good, after which
+  // intents are dropped.
+  public acceptsIntents(): boolean {
+    return !this.connectionRefused;
+  }
+
   public turnComplete() {
     if (this.isLocal) {
       this.localServer.turnComplete();
@@ -1068,7 +1093,7 @@ export class Transport {
       troops: event.troops,
     });
   }
-  
+
   private onSendDonateTilesIntent(event: SendDonateTilesIntentEvent) {
     this.sendIntent({
       type: "donate_tiles",
@@ -1183,7 +1208,9 @@ export class Transport {
     });
   }
 
-  private onCancelTileDonationIntentEvent(event: CancelTileDonationIntentEvent) {
+  private onCancelTileDonationIntentEvent(
+    event: CancelTileDonationIntentEvent,
+  ) {
     this.sendIntent({
       type: "cancel_tile_donation",
       donationID: event.donationID,

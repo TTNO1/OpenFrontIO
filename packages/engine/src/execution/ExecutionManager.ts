@@ -13,11 +13,12 @@ import { AllianceRequestExecution } from "./alliance/AllianceRequestExecution";
 import { BreakAllianceExecution } from "./alliance/BreakAllianceExecution";
 import { AttackExecution } from "./AttackExecution";
 import { BoatRetreatExecution } from "./BoatRetreatExecution";
+import { CancelTileDonationExecution } from "./CancelTileDonationExecution";
 import { CommitTroopsExecution } from "./CommitTroopsExecution";
 import { ConstructionExecution } from "./ConstructionExecution";
+import { CrowdControlExecution } from "./CrowdControlExecution";
 import { DeleteUnitExecution } from "./DeleteUnitExecution";
 import { DonateGoldExecution } from "./DonateGoldExecution";
-import { CancelTileDonationExecution } from "./CancelTileDonationExecution";
 import { DonateTilesExecution } from "./DonateTilesExecution";
 import { DonateTroopsExecution } from "./DonateTroopExecution";
 import { EmbargoAllExecution } from "./EmbargoAllExecution";
@@ -35,8 +36,8 @@ import { TargetPlayerExecution } from "./TargetPlayerExecution";
 import { TransportShipExecution } from "./TransportShipExecution";
 import { TribeSpawner } from "./TribeSpawner";
 import { UpgradeStructureExecution } from "./UpgradeStructureExecution";
-import { VassalageIntentExecution } from "./VassalageIntentExecution";
 import { PlayerSpawner } from "./utils/PlayerSpawner";
+import { VassalageIntentExecution } from "./VassalageIntentExecution";
 
 export class Executor {
   // private random = new PseudoRandom(999)
@@ -168,6 +169,15 @@ export class Executor {
         return new MarkDisconnectedExecution(player, intent.isDisconnected);
       case "toggle_pause":
         return new PauseExecution(player, intent.paused);
+      case "crowd_control":
+        return new CrowdControlExecution(
+          this.gameID_,
+          player,
+          intent.effect,
+          intent.seed,
+          intent.durationSec,
+          intent.stop === true,
+        );
       default:
         throw new Error(`intent type ${intent} not found`);
     }

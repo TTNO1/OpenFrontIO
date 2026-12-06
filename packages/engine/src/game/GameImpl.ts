@@ -527,6 +527,13 @@ export class GameImpl implements Game {
     requestor.applyRelation(recipient, RelationEvent.AcceptAlliance);
     recipient.applyRelation(requestor, RelationEvent.AcceptAlliance);
 
+    // Lift the embargoes attacks created; manual ones stay. Here rather than in
+    // AllianceRequestExecution so alliances nations and tribes accept lift them too.
+    if (requestor.hasEmbargoAgainst(recipient))
+      requestor.endTemporaryEmbargo(recipient);
+    if (recipient.hasEmbargoAgainst(requestor))
+      recipient.endTemporaryEmbargo(requestor);
+
     this.addUpdate({
       type: GameUpdateType.AllianceRequestReply,
       request: request.toUpdate(),
@@ -1240,9 +1247,12 @@ export class GameImpl implements Game {
     return player;
   }
 
-  /** Scenario editor: a nation with no spawn, which gets land by set_owner. */
-  addNation(info: PlayerInfo): Player {
-    const player = this.addPlayer(info);
+  /**
+   * A nation with no spawn cell, which gets its land some other way: the
+   * scenario editor's set_owner, or Crowd Control's rebels.
+   */
+  addNation(info: PlayerInfo, team: Team | null = null): Player {
+    const player = this.addPlayer(info, team);
     this._nations.push(new Nation(undefined, info));
     return player;
   }

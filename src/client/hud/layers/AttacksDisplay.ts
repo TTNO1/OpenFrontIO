@@ -43,10 +43,14 @@ const LIST =
   "pointer-events-auto grid w-full grid-cols-2 gap-1 mb-1 mt-1 sm:mt-0 px-1 sm:px-0 max-h-[5.375rem] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgb(255_255_255_/_0.35)_transparent] text-[13px] text-white";
 const ROW =
   "@container relative flex h-6.5 min-w-0 items-center hud-panel rounded-md";
-// A child, not the row's own background: the row's is the HUD panel's.
+// An attack on me stands out from mine: a stronger red wash and a thin red
+// outline. Both on a child, not the row itself: the row's background and
+// shadow are the HUD panel's.
 const ROW_TINT_IN =
-  "pointer-events-none absolute inset-0 rounded-[inherit] bg-linear-to-r from-red-500/15 to-red-500/5";
-const ROW_TONE = { in: "text-red-400", out: "text-aquarius" } as const;
+  "pointer-events-none absolute inset-0 rounded-[inherit] bg-linear-to-r rtl:bg-linear-to-l from-red-500/36 to-red-500/14 shadow-hud-threat";
+// A new one flashes its outline twice as it comes in.
+const ROW_ARRIVE = "animate-hud-threat-arrive motion-reduce:animate-none";
+const ROW_TONE = { in: "text-red-300", out: "text-aquarius" } as const;
 const FOCUS =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aquarius";
 const GO_TO = `relative flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-s-md ps-1.5 pe-1 text-start pointer-fine:hover:bg-white/5 ${FOCUS}`;
@@ -59,6 +63,7 @@ const ICON_SIZE = {
 const BOAT_ICON = "size-4.5 shrink-0";
 const TROOPS = "shrink-0 font-bold tabular-nums";
 const NAME = "min-w-0 truncate";
+const NAME_IN = "text-white/90";
 const NAME_TONE = {
   attack: "text-white/70",
   boat: "text-white/70",
@@ -67,7 +72,7 @@ const NAME_TONE = {
 } as const;
 const ETA = "ms-auto shrink-0 text-[11px] tabular-nums text-white/55";
 const END_BUTTON = `relative me-0.5 grid size-5.5 shrink-0 place-items-center rounded-sm ${FOCUS}`;
-const RETALIATE = "bg-red-500/20 text-white hover:bg-red-500/40";
+const RETALIATE = "bg-red-600 text-white hover:bg-red-700";
 const CANCEL = "text-white/55 hover:bg-white/10 hover:text-white";
 // A retreating row is dimmed and ends in an hourglass. The word shows only
 // where the row has room for it (not on portrait phones), and at most half
@@ -77,6 +82,9 @@ const RETREATING_WORD =
   "relative hidden max-w-1/2 shrink truncate text-[11px] text-white/55 @[14rem]:block";
 const RETREATING_MARK =
   "relative me-0.5 grid size-5.5 shrink-0 place-items-center text-white/70";
+
+const incomingAttackKey = (attack: AttackUpdate) => `in-attack-${attack.id}`;
+const incomingBoatKey = (boat: UnitView) => `in-boat-${boat.id()}`;
 
 /** One line of the list: an attack or a boat, mine or coming at me. */
 interface AttackRow {
@@ -104,6 +112,12 @@ export class AttacksDisplay extends LitElement implements Controller {
   private active: boolean = false;
   private incomingBoatIDs: Set<number> = new Set();
   private spriteDataURLCache: Map<string, string> = new Map();
+  // The incoming rows of the last tick, unset until the list has been read
+  // once, so the rows already there when it first shows do not flash.
+  private incomingSeen: Set<string> | undefined;
+  // Incoming rows that came in while the list showed. Each keeps its mark
+  // while it lasts: its element is kept, so the flash plays once.
+  private arrived: Set<string> = new Set();
   @state() private _isVisible: boolean = false;
   @state() private incomingAttacks: AttackUpdate[] = [];
   @state() private outgoingAttacks: AttackUpdate[] = [];
@@ -131,6 +145,8 @@ export class AttacksDisplay extends LitElement implements Controller {
     this.initGeneration++;
     this.incomingBoatIDs.clear();
     this.spriteDataURLCache.clear();
+    this.incomingSeen = undefined;
+    this.arrived.clear();
     this.incomingAttacks = [];
     this.outgoingAttacks = [];
     this.outgoingLandAttacks = [];
@@ -154,6 +170,7 @@ export class AttacksDisplay extends LitElement implements Controller {
       if (this._isVisible) {
         this._isVisible = false;
       }
+      this.incomingSeen = undefined;
       return;
     }
 
@@ -188,6 +205,7 @@ export class AttacksDisplay extends LitElement implements Controller {
       const t = (this.game.playerBySmallID(a.attackerID) as PlayerView).type();
       return t !== PlayerType.Bot;
     });
+    this.markArrivals();
 
     this.outgoingAttacks = myPlayer
       .outgoingAttacks()
@@ -208,6 +226,25 @@ export class AttacksDisplay extends LitElement implements Controller {
 
   private emitCancelTileDonation(id: string) {
     this.eventBus.emit(new CancelTileDonationIntentEvent(id));
+  }
+
+  // Marks the incoming rows that are new since the last tick. Not while the
+  // game catches up, as after a reconnect: those came in while I was away.
+  private markArrivals() {
+    const incoming = new Set([
+      ...this.incomingAttacks.map(incomingAttackKey),
+      ...this.incomingBoats.map(incomingBoatKey),
+    ]);
+    const seen = this.incomingSeen;
+    if (seen !== undefined && !this.game.isCatchingUp()) {
+      for (const key of incoming) {
+        if (!seen.has(key)) this.arrived.add(key);
+      }
+    }
+    for (const key of this.arrived) {
+      if (!incoming.has(key)) this.arrived.delete(key);
+    }
+    this.incomingSeen = incoming;
   }
 
   private emitCancelAttackIntent(id: string) {
@@ -318,7 +355,7 @@ export class AttacksDisplay extends LitElement implements Controller {
 
   private incomingAttackRows(): AttackRow[] {
     return this.incomingAttacks.map((attack) => ({
-      key: `in-attack-${attack.id}`,
+      key: incomingAttackKey(attack),
       dir: "in",
       kind: "attack",
       troops: attack.troops,
@@ -334,7 +371,7 @@ export class AttacksDisplay extends LitElement implements Controller {
 
   private incomingBoatRows(): AttackRow[] {
     return this.incomingBoats.map((boat) => ({
-      key: `in-boat-${boat.id()}`,
+      key: incomingBoatKey(boat),
       dir: "in",
       kind: "boat",
       troops: boat.troops(),
@@ -445,6 +482,7 @@ export class AttacksDisplay extends LitElement implements Controller {
       </button>`;
     }
 
+    const arrived = this.arrived.has(row.key);
     // translate="no" keeps the browser's translator off player names.
     return html`
       <div
@@ -452,12 +490,16 @@ export class AttacksDisplay extends LitElement implements Controller {
         data-attack-dir=${row.dir}
         data-attack-kind=${row.kind}
         ?data-retreating=${row.retreating}
+        ?data-attack-arrived=${arrived}
         translate="no"
         class=${ROW}
       >
         ${
           row.dir === "in"
-            ? html`<span aria-hidden="true" class=${ROW_TINT_IN}></span>`
+            ? html`<span
+                aria-hidden="true"
+                class="${ROW_TINT_IN} ${arrived ? ROW_ARRIVE : ""}"
+              ></span>`
             : nothing
         }
         <button
@@ -495,7 +537,10 @@ export class AttacksDisplay extends LitElement implements Controller {
                 : renderTroops(row.troops)
             }</span
           >
-          <span class="${NAME} ${NAME_TONE[row.kind]}">${row.name}</span>
+          <span
+            class="${NAME} ${row.dir === "in" ? NAME_IN : NAME_TONE[row.kind]}"
+            >${row.name}</span
+          >
           ${row.eta ? html`<span class=${ETA}>${row.eta}</span>` : nothing}
         </button>
         ${end}

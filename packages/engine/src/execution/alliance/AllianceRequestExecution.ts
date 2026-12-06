@@ -48,12 +48,6 @@ export class AllianceRequestExecution implements Execution {
         this.active = false;
         incoming.accept();
 
-        // Automatically remove embargoes only if they were automatically created
-        if (this.requestor.hasEmbargoAgainst(recipient))
-          this.requestor.endTemporaryEmbargo(recipient);
-        if (recipient.hasEmbargoAgainst(this.requestor))
-          recipient.endTemporaryEmbargo(this.requestor);
-
         // Cancel incoming nukes between players
         this.cancelNukesBetweenAlliedPlayers(recipient);
       } else {

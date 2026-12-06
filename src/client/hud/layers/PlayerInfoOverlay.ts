@@ -726,43 +726,6 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
               </div>`
             : ""
         }
-        <!-- Left: Gold & Troop bar -->
-        <div class="flex flex-col gap-1 shrink-0 w-28 md:w-36">
-          <div class="flex items-center gap-1">
-            <div
-              class="flex items-center justify-center px-1 py-0.5 border rounded-md border-yellow-400 font-bold text-yellow-400 text-sm lg:gap-1"
-              translate="no"
-            >
-              <img src=${goldCoinIcon} width="13" height="13" />
-              <span class="px-0.5">${renderNumber(player.gold())}</span>
-            </div>
-            <div
-              class="flex flex-1 flex-col items-center justify-center text-xs font-bold ${
-                attackingTroops > 0 ? "text-aquarius" : "text-white/40"
-              } drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]"
-              translate="no"
-            >
-              <span class="flex items-center gap-px leading-none text-xs"
-                ><img
-                  class="w-2.5 h-2.5 inline-block ${
-                    attackingTroops > 0 ? "" : "brightness-0 invert opacity-40"
-                  }"
-                  src=${attackingTroops > 0 ? soldierIconAquarius : soldierIcon}
-                  alt=""
-                  aria-hidden="true"
-                />↑</span
-              >
-              <span class="tabular-nums leading-none text-sm mt-0.5"
-                >${renderTroops(attackingTroops)}</span
-              >
-            </div>
-          </div>
-          <div class="w-28 md:w-36" translate="no">
-            ${this.renderTroopBar(totalTroops, attackingTroops, maxTroops)}
-            ${this.renderPlateInfo(player)}
-          </div>
-        </div>
-        <!-- Right: Player identity + Units below -->
         <!-- From lg the top row can squeeze the card (a big HUD size, a wide
              leaderboard), so it wraps rather than cut: below 460px here (the
              troops and the six unit counts side by side) the counts drop to
@@ -806,6 +769,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
             </div>
             <div translate="no">
               ${this.renderTroopBar(totalTroops, attackingTroops, maxTroops)}
+              ${this.renderPlateInfo(player)}
             </div>
           </div>
           <!-- Right: Player identity + Units below -->

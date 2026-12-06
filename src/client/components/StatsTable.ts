@@ -1387,21 +1387,18 @@ export abstract class StatsTable extends LitElement {
             </div>
 
             <div
-<<<<<<< HEAD
               class="stats-table-scroll stats-rows grid col-span-full overflow-x-hidden [overflow-anchor:none] ${
                 this.tableKind === "vassal"
                   ? "overflow-y-auto"
                   : "overflow-y-scroll"
-              } ${SCROLLBAR} ${this.short ? "[--stats-max-rows:5]" : ""}"
+              } ${SCROLLBAR} ${this.short ? "[--stats-max-rows:5]" : ""} ${
+                chosenRows === null ? "" : CHOSEN_ROWS_ROOM
+              }"
               ?data-action-rows=${this.tableKind === "vassal"}
-              style="grid-template-columns: subgrid; grid-column: 1 / -1;"
-=======
-              class="stats-table-scroll stats-rows grid col-span-full overflow-y-scroll overflow-x-hidden [overflow-anchor:none] ${SCROLLBAR} ${this.short ? "[--stats-max-rows:5]" : ""} ${chosenRows === null ? "" : CHOSEN_ROWS_ROOM}"
               style="grid-template-columns: subgrid; grid-column: 1 / -1;${
                 chosenRows === null ? "" : ` --stats-rows: ${chosenRows};`
               }"
               data-rows=${chosenRows ?? nothing}
->>>>>>> upstream
               role="rowgroup"
               @scroll=${this.onScroll}
               @pointerenter=${this.onListPointerMove}

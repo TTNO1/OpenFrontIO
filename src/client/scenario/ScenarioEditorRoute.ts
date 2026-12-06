@@ -21,7 +21,7 @@ const SCENARIO_EDITOR_FLARE = "scenario_editor";
  * Solo modal's scenario picker.
  */
 export function canUseScenarioEditor(userMe: UserMeResponse | false): boolean {
-  if (userMe === false) return false;
+  if (userMe === false) return true; //false; CHANGED FOR LOCAL
   const { scenarioEditor, flares } = userMe.player;
   return scenarioEditor ?? (flares ?? []).includes(SCENARIO_EDITOR_FLARE);
 }

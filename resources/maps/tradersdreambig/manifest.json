@@ -1,0 +1,625 @@
+{
+  "categories": ["fictional"],
+  "id": "TradersDreamBig",
+  "map": {
+    "height": 5760,
+    "num_land_tiles": 8748369,
+    "width": 6600
+  },
+  "map16x": {
+    "height": 1440,
+    "num_land_tiles": 530928,
+    "width": 1650
+  },
+  "map4x": {
+    "height": 2880,
+    "num_land_tiles": 2166021,
+    "width": 3300
+  },
+  "name": "Traders Dream Big",
+  "nations": [
+    {
+      "coordinates": [1010, 120],
+      "flag": "",
+      "name": "Fort Profit"
+    },
+    {
+      "coordinates": [900, 400],
+      "flag": "",
+      "name": "Taxhaven"
+    },
+    {
+      "coordinates": [1350, 370],
+      "flag": "",
+      "name": "Markup Mesa"
+    },
+    {
+      "coordinates": [1100, 1290],
+      "flag": "",
+      "name": "Ledgerland"
+    },
+    {
+      "coordinates": [850, 1550],
+      "flag": "",
+      "name": "Isle of Margins"
+    },
+    {
+      "coordinates": [1350, 1550],
+      "flag": "",
+      "name": "Port Folio"
+    },
+    {
+      "coordinates": [430, 810],
+      "flag": "",
+      "name": "Barter Bluffs"
+    },
+    {
+      "coordinates": [1770, 810],
+      "flag": "",
+      "name": "Dividend Shores"
+    },
+    {
+      "coordinates": [1210, 660],
+      "flag": "",
+      "name": "Market Peaks"
+    },
+    {
+      "coordinates": [1150, 1830],
+      "flag": "",
+      "name": "Cape Commerce"
+    },
+    {
+      "coordinates": [1890, 1390],
+      "flag": "",
+      "name": "Anchorspire"
+    },
+    {
+      "coordinates": [310, 1420],
+      "flag": "",
+      "name": "Inflation Island"
+    },
+    {
+      "coordinates": [1870, 400],
+      "flag": "",
+      "name": "Harborwick"
+    },
+    {
+      "coordinates": [3210, 120],
+      "flag": "",
+      "name": "Bull Run Bay"
+    },
+    {
+      "coordinates": [3100, 400],
+      "flag": "",
+      "name": "Capital Cove"
+    },
+    {
+      "coordinates": [3550, 370],
+      "flag": "",
+      "name": "Equity Enclave"
+    },
+    {
+      "coordinates": [3300, 1290],
+      "flag": "",
+      "name": "Futures Fell"
+    },
+    {
+      "coordinates": [3050, 1550],
+      "flag": "",
+      "name": "Yield Yards"
+    },
+    {
+      "coordinates": [3550, 1550],
+      "flag": "",
+      "name": "Broker's Bend"
+    },
+    {
+      "coordinates": [2630, 810],
+      "flag": "",
+      "name": "Arbitrage Archipelago"
+    },
+    {
+      "coordinates": [3970, 810],
+      "flag": "",
+      "name": "Liquid Ledges"
+    },
+    {
+      "coordinates": [3410, 660],
+      "flag": "",
+      "name": "Speculation Spire"
+    },
+    {
+      "coordinates": [3350, 1830],
+      "flag": "",
+      "name": "Revenue Reef"
+    },
+    {
+      "coordinates": [4090, 1390],
+      "flag": "",
+      "name": "Margin Mount"
+    },
+    {
+      "coordinates": [2510, 1420],
+      "flag": "",
+      "name": "Deficit Dunes"
+    },
+    {
+      "coordinates": [4070, 400],
+      "flag": "",
+      "name": "Ticker Tide"
+    },
+    {
+      "coordinates": [5410, 120],
+      "flag": "",
+      "name": "Profit Peak"
+    },
+    {
+      "coordinates": [5300, 400],
+      "flag": "",
+      "name": "Shareholder Shoals"
+    },
+    {
+      "coordinates": [5750, 370],
+      "flag": "",
+      "name": "Asset Atoll"
+    },
+    {
+      "coordinates": [5500, 1290],
+      "flag": "",
+      "name": "Balance Bay"
+    },
+    {
+      "coordinates": [5250, 1550],
+      "flag": "",
+      "name": "Compound Cay"
+    },
+    {
+      "coordinates": [5750, 1550],
+      "flag": "",
+      "name": "Venture Vale"
+    },
+    {
+      "coordinates": [4830, 810],
+      "flag": "",
+      "name": "Interest Inlet"
+    },
+    {
+      "coordinates": [6170, 810],
+      "flag": "",
+      "name": "Royalty Ridge"
+    },
+    {
+      "coordinates": [5610, 660],
+      "flag": "",
+      "name": "Options Oasis"
+    },
+    {
+      "coordinates": [5550, 1830],
+      "flag": "",
+      "name": "Tradewind Terrace"
+    },
+    {
+      "coordinates": [6290, 1390],
+      "flag": "",
+      "name": "Leverage Landing"
+    },
+    {
+      "coordinates": [4710, 1420],
+      "flag": "",
+      "name": "Bubble Beach"
+    },
+    {
+      "coordinates": [6270, 400],
+      "flag": "",
+      "name": "Cashflow Coast"
+    },
+    {
+      "coordinates": [1010, 2040],
+      "flag": "",
+      "name": "Pinnacle Port"
+    },
+    {
+      "coordinates": [900, 2320],
+      "flag": "",
+      "name": "Surplus Sands"
+    },
+    {
+      "coordinates": [1350, 2290],
+      "flag": "",
+      "name": "Quota Quay"
+    },
+    {
+      "coordinates": [1100, 3210],
+      "flag": "",
+      "name": "Depot Delta"
+    },
+    {
+      "coordinates": [850, 3470],
+      "flag": "",
+      "name": "Premium Peninsula"
+    },
+    {
+      "coordinates": [1350, 3470],
+      "flag": "",
+      "name": "Bond Breakers"
+    },
+    {
+      "coordinates": [430, 2730],
+      "flag": "",
+      "name": "Auction Atoll"
+    },
+    {
+      "coordinates": [1770, 2730],
+      "flag": "",
+      "name": "Fiscal Fjords"
+    },
+    {
+      "coordinates": [1210, 2580],
+      "flag": "",
+      "name": "Index Isles"
+    },
+    {
+      "coordinates": [1150, 3750],
+      "flag": "",
+      "name": "Commerce Crest"
+    },
+    {
+      "coordinates": [1890, 3310],
+      "flag": "",
+      "name": "Hedge Haven"
+    },
+    {
+      "coordinates": [310, 3340],
+      "flag": "",
+      "name": "Stagflation Strand"
+    },
+    {
+      "coordinates": [1870, 2320],
+      "flag": "",
+      "name": "Warehouse Wharf"
+    },
+    {
+      "coordinates": [3210, 2040],
+      "flag": "",
+      "name": "Bullish Bluffs"
+    },
+    {
+      "coordinates": [3100, 2320],
+      "flag": "",
+      "name": "Bear Market Bay"
+    },
+    {
+      "coordinates": [3550, 2290],
+      "flag": "",
+      "name": "Blue Chip Cliffs"
+    },
+    {
+      "coordinates": [3300, 3210],
+      "flag": "",
+      "name": "Penny Stock Point"
+    },
+    {
+      "coordinates": [3050, 3470],
+      "flag": "",
+      "name": "Margin Call Mesa"
+    },
+    {
+      "coordinates": [3550, 3470],
+      "flag": "",
+      "name": "Daytrade Dunes"
+    },
+    {
+      "coordinates": [2630, 2730],
+      "flag": "",
+      "name": "Scalper's Shore"
+    },
+    {
+      "coordinates": [3970, 2730],
+      "flag": "",
+      "name": "Swing Trade Sands"
+    },
+    {
+      "coordinates": [3410, 2580],
+      "flag": "",
+      "name": "Position Peak"
+    },
+    {
+      "coordinates": [3350, 3750],
+      "flag": "",
+      "name": "Limit Order Lagoon"
+    },
+    {
+      "coordinates": [4090, 3310],
+      "flag": "",
+      "name": "Stop Loss Spit"
+    },
+    {
+      "coordinates": [2510, 3340],
+      "flag": "",
+      "name": "Volatility Vale"
+    },
+    {
+      "coordinates": [4070, 2320],
+      "flag": "",
+      "name": "Candlestick Cove"
+    },
+    {
+      "coordinates": [5410, 2040],
+      "flag": "",
+      "name": "Golden Cross Gulch"
+    },
+    {
+      "coordinates": [5300, 2320],
+      "flag": "",
+      "name": "Death Cross Delta"
+    },
+    {
+      "coordinates": [5750, 2290],
+      "flag": "",
+      "name": "Moving Average Marsh"
+    },
+    {
+      "coordinates": [5500, 3210],
+      "flag": "",
+      "name": "RSI Ridge"
+    },
+    {
+      "coordinates": [5250, 3470],
+      "flag": "",
+      "name": "MACD Mesa"
+    },
+    {
+      "coordinates": [5750, 3470],
+      "flag": "",
+      "name": "Bollinger Banks"
+    },
+    {
+      "coordinates": [4830, 2730],
+      "flag": "",
+      "name": "Fibonacci Foothills"
+    },
+    {
+      "coordinates": [6170, 2730],
+      "flag": "",
+      "name": "Support Shore"
+    },
+    {
+      "coordinates": [5610, 2580],
+      "flag": "",
+      "name": "Resistance Range"
+    },
+    {
+      "coordinates": [5550, 3750],
+      "flag": "",
+      "name": "Breakout Bay"
+    },
+    {
+      "coordinates": [6290, 3310],
+      "flag": "",
+      "name": "Pullback Point"
+    },
+    {
+      "coordinates": [4710, 3340],
+      "flag": "",
+      "name": "Correction Coast"
+    },
+    {
+      "coordinates": [6270, 2320],
+      "flag": "",
+      "name": "Rally Reef"
+    },
+    {
+      "coordinates": [1010, 3960],
+      "flag": "",
+      "name": "IPO Inlet"
+    },
+    {
+      "coordinates": [900, 4240],
+      "flag": "",
+      "name": "Secondary Shore"
+    },
+    {
+      "coordinates": [1350, 4210],
+      "flag": "",
+      "name": "Underwriter's Undercut"
+    },
+    {
+      "coordinates": [1100, 5130],
+      "flag": "",
+      "name": "Prospectus Point"
+    },
+    {
+      "coordinates": [850, 5390],
+      "flag": "",
+      "name": "Roadshow Reef"
+    },
+    {
+      "coordinates": [1350, 5390],
+      "flag": "",
+      "name": "Bookrunner Bend"
+    },
+    {
+      "coordinates": [430, 4650],
+      "flag": "",
+      "name": "Syndicate Sands"
+    },
+    {
+      "coordinates": [1770, 4650],
+      "flag": "",
+      "name": "Allotment Arch"
+    },
+    {
+      "coordinates": [1210, 4500],
+      "flag": "",
+      "name": "Lockup Lagoon"
+    },
+    {
+      "coordinates": [1150, 5670],
+      "flag": "",
+      "name": "Quiet Period Quay"
+    },
+    {
+      "coordinates": [1890, 5230],
+      "flag": "",
+      "name": "Greenshoe Gulch"
+    },
+    {
+      "coordinates": [310, 5260],
+      "flag": "",
+      "name": "Stabilization Strand"
+    },
+    {
+      "coordinates": [1870, 4240],
+      "flag": "",
+      "name": "Floatation Fjord"
+    },
+    {
+      "coordinates": [3210, 3960],
+      "flag": "",
+      "name": "Derivatives Delta"
+    },
+    {
+      "coordinates": [3100, 4240],
+      "flag": "",
+      "name": "Options Oasis II"
+    },
+    {
+      "coordinates": [3550, 4210],
+      "flag": "",
+      "name": "Futures Frontier"
+    },
+    {
+      "coordinates": [3300, 5130],
+      "flag": "",
+      "name": "Swap Swamp"
+    },
+    {
+      "coordinates": [3050, 5390],
+      "flag": "",
+      "name": "Forward Falls"
+    },
+    {
+      "coordinates": [3550, 5390],
+      "flag": "",
+      "name": "Warrant Woods"
+    },
+    {
+      "coordinates": [2630, 4650],
+      "flag": "",
+      "name": "Call Option Cove"
+    },
+    {
+      "coordinates": [3970, 4650],
+      "flag": "",
+      "name": "Put Premium Point"
+    },
+    {
+      "coordinates": [3410, 4500],
+      "flag": "",
+      "name": "Strike Price Spire"
+    },
+    {
+      "coordinates": [3350, 5670],
+      "flag": "",
+      "name": "Expiration Inlet"
+    },
+    {
+      "coordinates": [4090, 5230],
+      "flag": "",
+      "name": "In-the-Money Isle"
+    },
+    {
+      "coordinates": [2510, 5260],
+      "flag": "",
+      "name": "Out-of-Money Outlet"
+    },
+    {
+      "coordinates": [4070, 4240],
+      "flag": "",
+      "name": "Theta Decay Dunes"
+    },
+    {
+      "coordinates": [5410, 3960],
+      "flag": "",
+      "name": "Crypto Crags"
+    },
+    {
+      "coordinates": [5300, 4240],
+      "flag": "",
+      "name": "Blockchain Bluffs"
+    },
+    {
+      "coordinates": [5750, 4210],
+      "flag": "",
+      "name": "Token Terrace"
+    },
+    {
+      "coordinates": [5500, 5130],
+      "flag": "",
+      "name": "DeFi Delta"
+    },
+    {
+      "coordinates": [5250, 5390],
+      "flag": "",
+      "name": "NFT Nook"
+    },
+    {
+      "coordinates": [5750, 5390],
+      "flag": "",
+      "name": "Wallet Wharf"
+    },
+    {
+      "coordinates": [4830, 4650],
+      "flag": "",
+      "name": "Mining Mesa"
+    },
+    {
+      "coordinates": [6170, 4650],
+      "flag": "",
+      "name": "Staking Shore"
+    },
+    {
+      "coordinates": [5610, 4500],
+      "flag": "",
+      "name": "Hashrate Heights"
+    },
+    {
+      "coordinates": [5550, 5670],
+      "flag": "",
+      "name": "Gas Fee Gulch"
+    },
+    {
+      "coordinates": [6290, 5230],
+      "flag": "",
+      "name": "Smart Contract Spit"
+    },
+    {
+      "coordinates": [4710, 5260],
+      "flag": "",
+      "name": "Liquidity Pool Lagoon"
+    },
+    {
+      "coordinates": [6270, 4240],
+      "flag": "",
+      "name": "Airdrop Atoll"
+    }
+  ],
+  "special_team_count": 2,
+  "teamGameSpawnAreas": {
+    "2": [
+      {
+        "height": 960,
+        "width": 2200,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "height": 960,
+        "width": 2200,
+        "x": 0,
+        "y": 960
+      }
+    ]
+  },
+  "translation_key": "map.tradersdreambig"
+}

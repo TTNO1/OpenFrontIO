@@ -137,6 +137,8 @@ export enum GameMapType {
   Tourney3 = "Tourney 4 Teams", // map-generator/assets/maps/tourney3/info.json
   Tourney4 = "Tourney 8 Teams", // map-generator/assets/maps/tourney4/info.json
   TradersDream = "Traders Dream", // map-generator/assets/maps/tradersdream/info.json
+  TradersDreamBig = "Traders Dream Big", // map-generator/assets/maps/tradersdreambig/info.json
+  TradersDreamNew = "Traders Dream New", // map-generator/assets/maps/tradersdreamnew/info.json
   Turkiye = "Turkiye", // map-generator/assets/maps/turkiye/info.json
   Tutorial = "Tutorial", // map-generator/assets/maps/tutorial/info.json
   TwoLakes = "Two Lakes", // map-generator/assets/maps/twolakes/info.json
@@ -2665,6 +2667,26 @@ export const maps: readonly MapInfo[] = [
     specialTeamCount: 2,
     author: "FloPinguin",
     descriptionKey: "map_description.tradersdream",
+  },
+  {
+    id: "TradersDreamBig",
+    type: GameMapType.TradersDreamBig,
+    translationKey: "map.tradersdreambig",
+    categories: ["fictional"],
+    defaultNationCount: 117,
+    specialTeamCount: 2,
+    author: "FloPinguin",
+    descriptionKey: "map_description.tradersdreambig",
+  },
+  {
+    id: "TradersDreamNew",
+    type: GameMapType.TradersDreamNew,
+    translationKey: "map.tradersdreamnew",
+    categories: ["fictional"],
+    defaultNationCount: 61,
+    specialTeamCount: 2,
+    author: "FloPinguin",
+    descriptionKey: "map_description.tradersdreamnew",
   },
   {
     id: "Turkiye",

@@ -1,0 +1,345 @@
+{
+  "categories": ["fictional"],
+  "id": "TradersDreamNew",
+  "map": {
+    "height": 4464,
+    "num_land_tiles": 3465971,
+    "width": 4556
+  },
+  "map16x": {
+    "height": 1116,
+    "num_land_tiles": 210700,
+    "width": 1139
+  },
+  "map4x": {
+    "height": 2232,
+    "num_land_tiles": 858564,
+    "width": 2278
+  },
+  "name": "Traders Dream New",
+  "nations": [
+    {
+      "coordinates": [3595, 2579],
+      "name": "Fort Profit",
+      "strength": 1
+    },
+    {
+      "coordinates": [2741, 2172],
+      "name": "Taxhaven",
+      "strength": 1
+    },
+    {
+      "coordinates": [518, 795],
+      "name": "Markup Mesa",
+      "strength": 1
+    },
+    {
+      "coordinates": [2595, 4020],
+      "name": "Ledgerland",
+      "strength": 1
+    },
+    {
+      "coordinates": [3159, 671],
+      "name": "Isle of Margins",
+      "strength": 1
+    },
+    {
+      "coordinates": [2588, 2947],
+      "name": "Port Folio",
+      "strength": 1
+    },
+    {
+      "coordinates": [1483, 3666],
+      "name": "Barter Bluffs",
+      "strength": 1
+    },
+    {
+      "coordinates": [888, 1623],
+      "name": "Dividend Shores",
+      "strength": 1
+    },
+    {
+      "coordinates": [822, 3089],
+      "name": "Market Peaks",
+      "strength": 1
+    },
+    {
+      "coordinates": [1731, 804],
+      "name": "Cape Commerce",
+      "strength": 1
+    },
+    {
+      "coordinates": [1239, 213],
+      "name": "Anchorspire",
+      "strength": 1
+    },
+    {
+      "coordinates": [1677, 2373],
+      "name": "Inflation Island",
+      "strength": 1
+    },
+    {
+      "coordinates": [1018, 1373],
+      "name": "Harborwick",
+      "strength": 1
+    },
+    {
+      "coordinates": [556, 2941],
+      "name": "Bull Run Bay",
+      "strength": 1
+    },
+    {
+      "coordinates": [1167, 1807],
+      "name": "Capital Cove",
+      "strength": 1
+    },
+    {
+      "coordinates": [957, 534],
+      "name": "Equity Enclave",
+      "strength": 1
+    },
+    {
+      "coordinates": [4320, 1046],
+      "name": "Futures Fell",
+      "strength": 1
+    },
+    {
+      "coordinates": [2588, 1660],
+      "name": "Yield Yards",
+      "strength": 1
+    },
+    {
+      "coordinates": [1318, 505],
+      "name": "Broker's Bend",
+      "strength": 1
+    },
+    {
+      "coordinates": [964, 216],
+      "name": "Arbitrage Archipelago",
+      "strength": 1
+    },
+    {
+      "coordinates": [3578, 4230],
+      "name": "Liquid Ledges",
+      "strength": 1
+    },
+    {
+      "coordinates": [1549, 1560],
+      "name": "Speculation Spire",
+      "strength": 1
+    },
+    {
+      "coordinates": [4025, 928],
+      "name": "Revenue Reef",
+      "strength": 1
+    },
+    {
+      "coordinates": [2841, 3309],
+      "name": "Margin Mount",
+      "strength": 1
+    },
+    {
+      "coordinates": [2914, 1475],
+      "name": "Deficit Dunes",
+      "strength": 1
+    },
+    {
+      "coordinates": [3842, 2949],
+      "name": "Ticker Tide",
+      "strength": 1
+    },
+    {
+      "coordinates": [1370, 1417],
+      "name": "Profit Peak",
+      "strength": 1
+    },
+    {
+      "coordinates": [2064, 3388],
+      "name": "Shareholder Shoals",
+      "strength": 1
+    },
+    {
+      "coordinates": [2412, 1506],
+      "name": "Asset Atoll",
+      "strength": 1
+    },
+    {
+      "coordinates": [2754, 380],
+      "name": "Balance Bay",
+      "strength": 1
+    },
+    {
+      "coordinates": [3320, 4228],
+      "name": "Compound Cay",
+      "strength": 1
+    },
+    {
+      "coordinates": [413, 1201],
+      "name": "Venture Vale",
+      "strength": 1
+    },
+    {
+      "coordinates": [262, 425],
+      "name": "Interest Inlet",
+      "strength": 1
+    },
+    {
+      "coordinates": [1928, 345],
+      "name": "Royalty Ridge",
+      "strength": 1
+    },
+    {
+      "coordinates": [3625, 3953],
+      "name": "Options Oasis",
+      "strength": 1
+    },
+    {
+      "coordinates": [3461, 3482],
+      "name": "Tradewind Terrace",
+      "strength": 1
+    },
+    {
+      "coordinates": [3831, 2146],
+      "name": "Leverage Landing",
+      "strength": 1
+    },
+    {
+      "coordinates": [4045, 3619],
+      "name": "Bubble Beach",
+      "strength": 1
+    },
+    {
+      "coordinates": [3458, 1846],
+      "name": "Cashflow Coast",
+      "strength": 1
+    },
+    {
+      "coordinates": [660, 2338],
+      "name": "Pinnacle Port",
+      "strength": 1
+    },
+    {
+      "coordinates": [409, 3261],
+      "name": "Surplus Sands",
+      "strength": 1
+    },
+    {
+      "coordinates": [1088, 1034],
+      "name": "Quota Quay",
+      "strength": 1
+    },
+    {
+      "coordinates": [2748, 1248],
+      "name": "Depot Delta",
+      "strength": 1
+    },
+    {
+      "coordinates": [2174, 3163],
+      "name": "Premium Peninsula",
+      "strength": 1
+    },
+    {
+      "coordinates": [1387, 2597],
+      "name": "Bond Breakers",
+      "strength": 1
+    },
+    {
+      "coordinates": [655, 3966],
+      "name": "Auction Atoll",
+      "strength": 1
+    },
+    {
+      "coordinates": [698, 3386],
+      "name": "Fiscal Fjords",
+      "strength": 1
+    },
+    {
+      "coordinates": [4216, 1313],
+      "name": "Index Isles",
+      "strength": 1
+    },
+    {
+      "coordinates": [3904, 2713],
+      "name": "Commerce Crest",
+      "strength": 1
+    },
+    {
+      "coordinates": [1658, 4204],
+      "name": "Hedge Haven",
+      "strength": 1
+    },
+    {
+      "coordinates": [4284, 3147],
+      "name": "Stagflation Strand",
+      "strength": 1
+    },
+    {
+      "coordinates": [3847, 415],
+      "name": "Warehouse Wharf",
+      "strength": 1
+    },
+    {
+      "coordinates": [3324, 1289],
+      "name": "Bullish Bluffs",
+      "strength": 1
+    },
+    {
+      "coordinates": [1774, 3369],
+      "name": "Bear Market Bay",
+      "strength": 1
+    },
+    {
+      "coordinates": [1943, 1511],
+      "name": "Bullion Flats",
+      "strength": 1
+    },
+    {
+      "coordinates": [1882, 3047],
+      "name": "Penny Stock Point",
+      "strength": 1
+    },
+    {
+      "coordinates": [4281, 4022],
+      "name": "Margin Call Mesa",
+      "strength": 1
+    },
+    {
+      "coordinates": [3530, 2911],
+      "name": "Daytrade Dunes",
+      "strength": 1
+    },
+    {
+      "coordinates": [3901, 1224],
+      "name": "Scalper's Shore",
+      "strength": 1
+    },
+    {
+      "coordinates": [1062, 3774],
+      "name": "Swing Trade Sands",
+      "strength": 1
+    },
+    {
+      "coordinates": [3294, 3922],
+      "name": "Position Peak",
+      "strength": 1
+    }
+  ],
+  "special_team_count": 2,
+  "teamGameSpawnAreas": {
+    "2": [
+      {
+        "height": 960,
+        "width": 2200,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "height": 960,
+        "width": 2200,
+        "x": 0,
+        "y": 960
+      }
+    ]
+  },
+  "translation_key": "map.tradersdreamnew"
+}

@@ -279,9 +279,9 @@ export class AttackExecution implements Execution {
     // forEach over the dense storage — the values() generator showed up in long-game profiles
     this._owner.borderTiles().forEach((tile) => this.addNeighbors(tile));
     // An empire fights from its vassals' borders as well as its own,
-    // except onto a nation that vassal is already allied with.
+    // except onto a nation that vassal is already allied with or into wilderness
     for (const vassal of this._owner.vassals()) {
-      if (!this.vassalIDs.has(vassal.smallID())) continue;
+      if (!this.target.isPlayer() || vassal.isAlliedWith(this.target)) continue;
       vassal.borderTiles().forEach((tile) => this.addNeighbors(tile));
     }
   }

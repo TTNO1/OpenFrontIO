@@ -232,7 +232,10 @@ export class NationWarshipBehavior {
       }
 
       // Possible dock snipe counter? Too niche?
-      if (!transport.owner().isAlliedWith(this.player) && !transport.owner().hasVassalageWith(this.player)) {
+      if (
+        !transport.owner().isAlliedWith(this.player) &&
+        !transport.owner().hasVassalageWith(this.player)
+      ) {
         if (
           this.game.hasUnitNearby(
             target,
@@ -305,7 +308,9 @@ export class NationWarshipBehavior {
       this.game.addExecution(
         new ConstructionExecution(this.player, UnitType.Warship, tile),
       );
-      this.emojiBehavior.maybeSendEmoji(enemy, EMOJI_WARSHIP_RETALIATION);
+      if (this.random.probability(0.7)) {
+        this.emojiBehavior.maybeSendEmoji(enemy, EMOJI_WARSHIP_RETALIATION);
+      }
       this.player.applyRelation(
         enemy,
         reason === "trade"
@@ -608,7 +613,9 @@ export class NationWarshipBehavior {
         target.warship.tile(),
       ),
     );
-    this.emojiBehavior.sendEmoji(AllPlayers, EMOJI_WARSHIP_RETALIATION);
+    if (this.random.probability(0.5)) {
+      this.emojiBehavior.sendEmoji(AllPlayers, EMOJI_WARSHIP_RETALIATION);
+    }
   }
 
   /** Gold for warships that don't stop an invasion: not what's set aside for nukes at the runaway leader, and with atom bombs disabled, silo owners keep a hydrogen bomb's price. */

@@ -56,6 +56,8 @@ export class NationVassalageBehavior {
     const recentAttackScore = this.player.recentAttackersTotalThreatScore(
       this.RECENT_ATTACKS_WINDOW,
     );
+    const threateningNeighbors = this.player.threateningNeighbors(2);
+
     if (req.vassal() === this.player) {
       // We are being asked to become the vassal.
       const oldEmpire = this.player.empire();
@@ -98,9 +100,16 @@ export class NationVassalageBehavior {
         return false;
       // If we are under attack, we cannot support another vassal rn, so increase required threat ratio
       const incomingAttacksFactor = Math.max(recentAttackScore * 0.75, 1);
+      // If we are outnumbered by neighbors, we cannot afford a vassal
+      const threateningNeighborsFactor = Math.max(
+        2.5 * threateningNeighbors - 0.125,
+        1,
+      );
       return (
         requestor.threatScore(this.player) >
-        this.requiredThreatScore(relation) * incomingAttacksFactor
+        this.requiredThreatScore(relation) *
+          incomingAttacksFactor *
+          threateningNeighborsFactor
       );
     }
   }
@@ -237,7 +246,7 @@ export class NationVassalageBehavior {
       const relation = this.player.relationValue(vassal);
       const liked = relation >= this.GARRISON_GOOD_RELATION;
 
-      const comfortableReserve = myTroopCapacity * (liked ? 0.35 : 0.5);
+      const comfortableReserve = myTroopCapacity * (liked ? 0.3 : 0.45);
 
       const neutralGarrison = Math.max(1, this.game.config().maxTroops(vassal));
       const committedTroops = troopsToCommit.get(vassal) ?? 0;
@@ -259,7 +268,10 @@ export class NationVassalageBehavior {
     }
 
     for (const vassal of vassalsToCheck) {
-      const abundantReserve = myTroopCapacity * 0.65;
+      const relation = this.player.relationValue(vassal);
+      const liked = relation >= this.GARRISON_GOOD_RELATION;
+
+      const abundantReserve = myTroopCapacity * (liked ? 0.55 : 0.65);
 
       const abundantGarrison = Math.max(
         myTroopCapacity * 0.1,
@@ -319,7 +331,7 @@ export class NationVassalageBehavior {
     const relation = this.player.relationValue(empire);
     if (relation < this.TRIBUTE_GOOD_RELATION) return;
     // A fonder vassal sends tribute more often, and a larger share.
-    const probability = Math.min(relation / 600, 0.333);
+    const probability = Math.min(relation / 600, 0.3);
     if (!this.random.probability(probability)) return;
     const share = Math.max(1000 / relation, 5);
     const gold =

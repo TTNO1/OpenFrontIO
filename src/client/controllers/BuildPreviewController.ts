@@ -49,7 +49,11 @@ import { GameView } from "../view";
 
 /** True for nuke types (AtomBomb, HydrogenBomb): ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
-  return unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb;
+  return (
+    unitType === UnitType.AtomBomb ||
+    unitType === UnitType.HydrogenBomb ||
+    unitType === UnitType.Warship
+  );
 }
 
 function requiresMissileSilo(unitType: UnitType | null | undefined): boolean {
@@ -1197,6 +1201,7 @@ export class BuildPreviewController implements Controller {
   ) {
     const unit = this.effectiveBuildableUnit(preventStacking, validatedUnit);
     if (!unit || (unit.canBuild === false && unit.canUpgrade === false)) return;
+    const unitType = unit.type;
     if (unit.canUpgrade !== false) {
       this.eventBus.emit(
         new SendUpgradeStructureIntentEvent(
@@ -1205,10 +1210,14 @@ export class BuildPreviewController implements Controller {
           this.uiState.upgradeMultiplier || 1,
         ),
       );
-      this.removeGhostStructure();
+      if (
+        endsPlacement ||
+        !this.uiState.upgradeMultiplier ||
+        this.uiState.upgradeMultiplier === 1
+      ) {
+        this.removeGhostStructure();
+      }
     } else if (unit.canBuild !== false) {
-      const unitType = unit.type;
-
       if (this.shouldBlockRecentAllyNuke(targetTile, unitType)) {
         if (endsPlacement) this.removeGhostStructure();
         return;
@@ -1230,7 +1239,7 @@ export class BuildPreviewController implements Controller {
       if (endsPlacement || !shouldPreserveGhostAfterBuild(unitType)) {
         this.removeGhostStructure();
       }
-    } else {
+    } else if (endsPlacement) {
       this.removeGhostStructure();
     }
   }

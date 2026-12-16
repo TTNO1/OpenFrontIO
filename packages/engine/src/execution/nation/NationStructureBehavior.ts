@@ -674,12 +674,6 @@ export class NationStructureBehavior implements NukeFund {
     const cityCount = this.cityCount();
     const hasCoastalTiles = this.placement.hasCoastalTiles();
 
-    const missileSilosEnabled = !config.isUnitDisabled(UnitType.MissileSilo);
-    const nukesEnabled =
-      !config.isUnitDisabled(UnitType.AtomBomb) ||
-      !config.isUnitDisabled(UnitType.HydrogenBomb) ||
-      !config.isUnitDisabled(UnitType.MIRV);
-
     // High-starting-gold Hard/Impossible nations build a SAM first so their
     // next structures get SAM coverage and aren't clustered under the same nuke target.
     const { difficulty } = config.gameConfig();
@@ -768,7 +762,7 @@ export class NationStructureBehavior implements NukeFund {
         const building = vassalBuildings[i];
         if (
           !this.random.probability(
-            probabilities.length - vassalBuildings.length + i,
+            probabilities[probabilities.length - vassalBuildings.length + i],
           )
         )
           continue;

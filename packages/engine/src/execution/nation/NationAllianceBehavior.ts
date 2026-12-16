@@ -28,8 +28,8 @@ import {
 } from "./NationEmojiBehavior";
 import {
   findJuiciestTarget,
-  findLandLeader,
   findRunawayLeader,
+  racesLeader,
 } from "./NationUtils";
 
 export class NationAllianceBehavior {
@@ -96,7 +96,7 @@ export class NationAllianceBehavior {
       if (!alliance.onlyOneAgreedToExtend()) continue;
 
       const human = alliance.other(this.player);
-      if (!this.getAllianceDecision(human, true)) continue;
+      if (!this.getAllianceDecision(human, true, true)) continue;
 
       this.game.addExecution(
         new AllianceExtensionExecution(this.player, human.id()),
@@ -130,6 +130,7 @@ export class NationAllianceBehavior {
   private getAllianceDecision(
     otherPlayer: Player,
     isResponse: boolean,
+    isExtension = false,
   ): boolean {
     // Easy (dumb) nations sometimes get confused and accept/reject randomly (Just like dumb humans do)
     if (this.isConfused()) {
@@ -159,8 +160,8 @@ export class NationAllianceBehavior {
     if (this.hasTooManyAlliances(otherPlayer)) {
       return false;
     }
-    // Don't help a runaway leader grow even further (Medium and up)
-    if (this.isRunawayLeader(otherPlayer)) {
+    // Don't help a runaway leader we border or race grow even further (Medium and up)
+    if (this.isRunawayLeaderWeRace(otherPlayer)) {
       return false;
     }
     // Maybe reject if we are in a team game (allying makes less sense there)
@@ -180,7 +181,15 @@ export class NationAllianceBehavior {
       return false;
     }
     if (this.random.chance(3)) {
-      this.emojiBehavior.sendEmoji(otherPlayer, EMOJI_HANDSHAKE);
+      if (threat >= 2.5) {
+        if (!isResponse) {
+          this.emojiBehavior.sendEmoji(otherPlayer, EMOJI_SCARED_OF_THREAT);
+        } else {
+          this.emojiBehavior.sendEmoji(otherPlayer, EMOJI_LOVE);
+        }
+      } else {
+        this.emojiBehavior.sendEmoji(otherPlayer, EMOJI_HANDSHAKE);
+      }
     }
     return true;
   }
@@ -209,13 +218,41 @@ export class NationAllianceBehavior {
     }
   }
 
-  private isRunawayLeader(otherPlayer: Player): boolean {
-    return findRunawayLeader(this.game) === otherPlayer;
+  private isRunawayLeaderWeRace(otherPlayer: Player): boolean {
+    return (
+      findRunawayLeader(this.game) === otherPlayer &&
+      racesLeader(this.game, this.player, otherPlayer)
+    );
   }
-  
+
   /** A weaker neighbor must be liked more before an alliance is worth it. */
   private requiredRelationForThreat(threat: number): number {
-    return 40 * (1 - threat);
+    const difficulty = this.game.config().gameConfig().difficulty;
+    let threshold;
+    let positiveScale;
+    let negativeScale;
+    switch (difficulty) {
+      case Difficulty.Easy:
+        threshold = 0.92;
+        positiveScale = 155;
+        negativeScale = 60;
+      case Difficulty.Medium:
+        threshold = 0.94;
+        positiveScale = 165;
+        negativeScale = 40;
+      case Difficulty.Hard:
+        threshold = 0.96;
+        positiveScale = 180;
+        negativeScale = 40;
+      case Difficulty.Impossible:
+        threshold = 0.98;
+        positiveScale = 200;
+        negativeScale = 40;
+    }
+    let difference = threshold - threat;
+    return difference >= 0
+      ? difference * positiveScale
+      : difference * negativeScale;
   }
 
   private isConfused(): boolean {
@@ -268,8 +305,8 @@ export class NationAllianceBehavior {
           .filter(
             (n): n is Player => n.isPlayer() && n.type() !== PlayerType.Bot,
           );
-        const borderingFriends = borderingPlayers.filter(
-          (o) => this.player.isFriendly(o),
+        const borderingFriends = borderingPlayers.filter((o) =>
+          this.player.isFriendly(o),
         );
         if (
           borderingPlayers.length >= 2 &&

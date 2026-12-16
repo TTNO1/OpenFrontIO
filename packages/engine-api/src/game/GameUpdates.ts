@@ -127,6 +127,7 @@ export enum GameUpdateType {
   SpawnPhaseEnd,
   GamePaused,
   DonateEvent,
+  NukeLaunchBlocked,
 }
 
 export type GameUpdate =
@@ -155,7 +156,8 @@ export type GameUpdate =
   | EmbargoUpdate
   | SpawnPhaseEndUpdate
   | GamePausedUpdate
-  | DonateEventUpdate;
+  | DonateEventUpdate
+  | NukeLaunchBlockedUpdate;
 
 export interface BonusEventUpdate {
   type: GameUpdateType.BonusEvent;
@@ -362,8 +364,8 @@ export interface VassalageRequestUpdate {
   type: GameUpdateType.VassalageRequest;
   requestorID: number;
   recipientID: number;
-  vassalID: number,
-  empireID: number,
+  vassalID: number;
+  empireID: number;
   createdAt: Tick;
 }
 
@@ -447,4 +449,10 @@ export interface SpawnPhaseEndUpdate {
 export interface GamePausedUpdate {
   type: GameUpdateType.GamePaused;
   paused: boolean;
+}
+
+export interface NukeLaunchBlockedUpdate {
+  type: GameUpdateType.NukeLaunchBlocked;
+  playerID: number;
+  tile: TileRef;
 }

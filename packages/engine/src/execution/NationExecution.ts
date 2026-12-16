@@ -34,12 +34,12 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { NationAllianceBehavior } from "./nation/NationAllianceBehavior";
-import { NationVassalageBehavior } from "./nation/NationVassalageBehavior";
 import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
+import { NationVassalageBehavior } from "./nation/NationVassalageBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
 import { tutorialCollapse } from "./nation/TutorialCollapse";
 import { tutorialSilo, tutorialWarship } from "./nation/TutorialSilo";
@@ -240,6 +240,7 @@ export class NationExecution implements Execution {
     this.attackBehavior.followUpLandings();
     this.attackBehavior.strikeIdleSpawn();
     this.nukeBehavior.followUpStrikes();
+    this.structureBehavior.upgradeSamsAgainstHydros();
 
     if (ticks % this.attackRate !== this.attackTick) {
       // Call handleStructures twice between regular attack ticks (at 1/3 and 2/3 of the interval)
